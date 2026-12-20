@@ -52,7 +52,10 @@ export async function login(
     deviceId: device_id,
   });
   try {
-    await c.initRustCrypto({ useIndexedDB: false });
+    // In browsers, matrix-js-sdk defaults to its persistent IndexedDB Rust crypto store.
+    // Do not disable it: doing so makes this device crypto state ephemeral.
+    // Keep exactly one MatrixClient active for this IndexedDB at a time (SDK requirement).
+    await c.initRustCrypto();
     const keys = await c.getCrypto()!.getOwnDeviceKeys();
     function refresh() {
       const chats: Chat[] = [];
