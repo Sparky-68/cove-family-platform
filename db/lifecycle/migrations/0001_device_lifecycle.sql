@@ -126,7 +126,7 @@ BEGIN
     END IF;
 
     IF NEW.status = 'revoked' THEN
-        NEW.revoked_at := COALESCE(NEW.revoked_at, clock_timestamp());
+        NEW.revoked_at := clock_timestamp();
         IF NEW.revocation_reason IS NULL THEN
             RAISE EXCEPTION 'revocation reason is required';
         END IF;
