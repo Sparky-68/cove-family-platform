@@ -1,0 +1,243 @@
+# COVE device lifecycle architecture (proposal)
+
+**Status: DESIGN FOR REVIEW ONLY — not implemented.** This proposal covers database isolation, device registration and revocation. It does not solve browser crypto-store integrity or encrypted-history recovery.
+
+## 1. Architecture decisions
+
+Use the existing PostgreSQL server/container, but create a separate 'cove_lifecycle' database. Keep the existing 'cove' database, 'health' role, Synapse database, homeserver role, credentials and data unchanged. The health account receives no lifecycle grants.
+
+Proposed roles:
+
+| Role | Purpose | Permissions |
+|---|---|---|
+| cove_lifecycle_owner | Schema/object owner; migration-only | DDL and ownership; no runtime login |
+| cove_lifecycle_app | Web runtime | CONNECT, schema USAGE, narrowly granted DML on approved operational tables; no DDL, ownership, role membership or access to other databases |
+| cove_lifecycle_auditor (optional) | Audit review | SELECT only on approved audit views/tables |
+
+PostgreSQL roles are cluster-wide. Revoke PUBLIC database/schema/table defaults, restrict CONNECT, explicitly grant privileges, and verify there are no inherited memberships or PUBLIC grants. The app role must not own tables and must not have SUPERUSER, CREATEDB, CREATEROLE, replication privileges or membership in the owner role. The migration owner credential is never mounted into the web container.
+
+This is logical isolation on one PostgreSQL server, not a separate compromise/failure domain. PostgreSQL superuser, host root, Docker administrator or database-container compromise can cross the boundary.
+
+## 2. Data model and invariants
+
+Use version-controlled SQL migrations and a separate lifecycle migration journal/config. Do not use schema push in production.
+
+### device_registry
+
+- Canonical Matrix user ID returned by Synapse.
+- Canonical Matrix device ID returned by Synapse.
+- Server-generated registration timestamp.
+- Status: active or revoked.
+- Nullable server-generated revocation timestamp.
+- Controlled revocation reason code.
+- References to registration and revocation audit events.
+- Version integer for optimistic concurrency.
+- Unique key on (Matrix user ID, Matrix device ID).
+
+A device ID must never be rebound to another account. Enforce a global UNIQUE constraint on Matrix device ID if this Synapse deployment guarantees global uniqueness; otherwise use a separate immutable binding table with a global unique device ID. Confirm the homeserver semantics before choosing the constraint. Treat IDs as case-sensitive opaque identifiers.
+
+### device_lifecycle_events
+
+Append-only event history: UUID, canonical user/device IDs, event type, server timestamp, actor type and stable operator identifier, correlation ID, controlled reason code and allow-listed metadata. Event types include registered, revocation_requested, revoked, revocation_failed, synapse_device_deleted, synapse_deletion_failed and login_denied_revoked.
+
+Do not store passwords, access/refresh tokens, cookies, encryption keys, recovery secrets, request bodies or arbitrary headers. Give the runtime role INSERT but not UPDATE/DELETE on events. A trigger should reject UPDATE/DELETE for ordinary roles. The owner role remains migration-only. This protects against the application role, not a PostgreSQL superuser; stronger tamper evidence needs an external immutable audit sink.
+
+### Optional lifecycle_operations
+
+A separate mutable operational table can track retries, leases, fencing versions and last error categories. It is not the audit log. Keep its update grants narrow.
+
+### Invariants
+
+1. Account/device binding is immutable.
+2. A device ID cannot be rebound to another Matrix account.
+3. Revoked is terminal; no reactivation or reuse.
+4. Audit events are append-only.
+5. A browser-supplied ID is a lookup hint only and cannot create a trusted row.
+6. Only authenticated Synapse responses establish canonical user/device values.
+7. No credentials or cryptographic key material are stored.
+
+## 3. Login and explicit registration
+
+### Canonical account resolution
+
+To reject a revoked ID before calling Synapse /login, COVE must know the canonical Matrix user ID for the lookup. The safest initial scope is to accept only a canonical Matrix user ID as the login identifier, validate its homeserver domain against the configured deployment, and reject aliases, email/phone identifiers and ambiguous forms. Synapse remains authoritative: its returned user_id must exactly match the validated account. Supporting other Matrix login identifiers requires a separate safe account-resolution design; do not guess from a username or alias.
+
+### Existing-device login (target sequence)
+
+1. Browser submits canonical Matrix user ID, password and persisted device ID over same-origin HTTPS. All are untrusted input.
+2. COVE validates Origin/CSRF, format, account domain, rate limits and session policy.
+3. COVE checks the global device binding and account/device record. A binding to another account is denied. A revoked row is denied before Synapse login, with a denial event. An unknown ID is not silently treated as an existing device.
+4. An active row may proceed only if a separate browser crypto-continuity gate passes. That gate is not currently available through the reviewed matrix-js-sdk public API. Until a supported attestation or reviewed recovery design exists, production fail-closed login cannot satisfy this condition.
+5. Serialize login and revocation for this account/device using a bounded lock/lease with fencing version. Do not hold a database transaction open across an unbounded network call.
+6. Call Synapse login with the approved ID. Verify returned canonical user_id and device_id exactly. On mismatch, reject and best-effort log out the returned token.
+7. Recheck active status under the same serialized operation immediately before issuing the COVE session cookie. If revocation won the race, issue no cookie and best-effort invalidate the upstream token.
+8. Return the protected COVE session cookie only after every check succeeds.
+
+The current implementation stores the upstream access token in a protected cookie. This proposal does not change that existing mechanism; it remains a separate security-review item.
+
+### Explicit first-device enrollment
+
+Unknown IDs must be denied on ordinary login. New-device enrollment is a separate explicit user action:
+
+1. Browser requests a short-lived, one-use enrollment challenge.
+2. COVE authenticates the Matrix account through Synapse without accepting the browser's proposed device ID as an established identity.
+3. Synapse returns canonical user_id and a server-issued device_id. COVE ignores any browser-supplied ID for enrollment.
+4. COVE atomically creates the immutable binding, active registry row and registration event. Only then may it issue a COVE session and return the server-issued ID for browser persistence.
+5. If database commit fails after Synapse creates a provisional device, do not report success or issue a COVE cookie. Best-effort invalidate the provisional session/device and record an idempotent cleanup operation.
+
+Enrollment requires explicit user intent, a one-use challenge bound to the canonical account and short expiry, strict Origin/CSRF checks, rate limits and anti-automation controls. A password authorizes Matrix account access; it does not prove continuity with old encryption keys.
+
+### Race control
+
+- Unique constraints are the final arbiter; SELECT-then-INSERT alone is unsafe.
+- Serialize registration, login and revocation for the same binding.
+- Use operation IDs, expiry and monotonically increasing fencing versions so stale workers cannot finish after a newer revocation.
+- Concurrent enrollments: exactly one binding wins; losers fail closed and clean up provisional Synapse sessions/devices.
+- Recheck active status immediately before issuing a cookie.
+- Revocation wins over in-flight login once its durable tombstone commits.
+- Use idempotency keys without allowing them to bypass authorization.
+
+## 4. Administrative revocation
+
+No operator identity provider or admin role currently exists. Select and implement that authority before exposing an admin endpoint.
+
+Require authenticated operator identity, explicit permission check, recent re-authentication for high-impact actions, CSRF token and strict Origin/Host validation, HTTPS, rate limits and an audit event. Never rely on a hidden URL or shared query parameter.
+
+### Recommended two-stage operation
+
+1. Authorize operator and validate target binding.
+2. Under a serialized transaction, append revocation_requested, transition the registry row to revoked, set server timestamp/reason and append the durable revoked event. Commit this COVE tombstone first. It immediately blocks future COVE gateway logins.
+3. Call the supported Synapse admin device-deletion endpoint using a server-held admin credential. Keep it out of browser code, logs, health credentials and Portainer stack text. Use a dedicated narrowly privileged admin identity if Synapse supports it.
+4. Append synapse_device_deleted only after confirmed success. On timeout/error/ambiguous result, append a failure event and retain a pending retry operation.
+5. Report separate states: **COVE access revoked** and **Synapse device deletion pending/failed/confirmed**. Never claim upstream deletion until confirmed.
+
+Do not roll back the COVE tombstone because Synapse is unavailable. This is the safe fail-closed semantic: COVE denial is durable first; upstream token/device invalidation is a separately tracked operation. Existing Synapse tokens may remain valid until Synapse invalidates them. Direct homeserver/native access is outside the COVE gateway and requires Synapse-side revocation. Do not claim global revocation until that operation succeeds.
+
+## 5. Failure handling
+
+| Failure | Required result |
+|---|---|
+| Lifecycle DB unavailable | Fail closed before Synapse login; no health-DB fallback |
+| Unknown ID on ordinary login | Deny; explicit enrollment required |
+| Revoked ID | Deny before Synapse login |
+| ID bound to another account | Deny; never rebind |
+| Synapse returns different canonical IDs | Reject; best-effort upstream logout; no COVE cookie |
+| DB commit fails after provisional Synapse login | No success; best-effort invalidate and track cleanup |
+| Concurrent enrollment | Constraint/lock selects one winner; others fail closed |
+| Revocation races with login | Tombstone wins; no cookie after commit |
+| Synapse unavailable during revocation | COVE tombstone remains; upstream deletion pending |
+| Synapse deletion fails/times out | Do not claim deletion; append failure and retry |
+| Audit append fails | Do not perform privileged mutation |
+| Operator auth or CSRF fails | No mutation |
+| Browser crypto continuity unknown | Recovery required; no replacement identity/login |
+
+## 6. Data-flow diagrams
+
+### Existing device (crypto continuity remains a blocker)
+
+    Browser             COVE API          Lifecycle DB          Synapse
+       | canonical ID, password, device ID |
+       |------------------>|                    |                   |
+       |                   | validate origin    |                   |
+       |                   | lookup binding --->|                   |
+       |                   |<--- active/revoked/unknown              |
+       |                   | revoked/unknown: deny; no /login        |
+       |                   | crypto continuity gate (not available) |
+       |                   | lock + recheck ---->|                   |
+       |                   |---------------- Matrix /login --------->|
+       |                   |<--------------- canonical IDs/token ----|
+       |                   | verify + recheck active                  |
+       |<------------------| set COVE cookie only if all checks pass |
+
+### Explicit enrollment
+
+    Browser             COVE API          Lifecycle DB          Synapse
+       | explicit begin --->| create one-use challenge                |
+       |                   | authenticate / request new device ------>|
+       |                   |<---------------- canonical user + device |
+       |                   | atomic binding + registration event ---->|
+       |<------------------| server-issued ID and session             |
+       |                   | DB failure: no success; cleanup provisional|
+
+### Revocation
+
+    Operator            Admin API          Lifecycle DB        Synapse Admin
+       | authenticated + CSRF |
+       |--------------------->| authorize/lock  |                    |
+       |                      | append tombstone>| COMMIT             |
+       |<---------------------| COVE revoked    |                    |
+       |                      |---------------- delete request ------>|
+       |                      |<--------------- result ---------------|
+       |                      | append success/failure event           |
+       |<---------------------| report upstream deletion state         |
+
+## 7. Deployment and operations (design only)
+
+### Proposed server-side configuration
+
+- LIFECYCLE_DATABASE_URL: runtime URL for cove_lifecycle_app; required in live mode; never reuse DATABASE_URL.
+- LIFECYCLE_MIGRATION_DATABASE_URL: owner URL supplied only to a one-shot migration process/operator shell; never to the web service.
+- SYNAPSE_ADMIN_BASE_URL and SYNAPSE_ADMIN_TOKEN: only if required by the selected supported Synapse admin endpoint; server-side only.
+- Administrative authentication configuration and CSRF/session signing configuration, after the operator-auth design is approved.
+
+Generate secrets with a cryptographically secure OS generator. Store in root-readable runtime secret files or a secret manager; exclude from Git, images, command lines, logs and screenshots. Define rotation with an overlap window. Exact secret delivery and names require approval.
+
+### Initialization and migrations
+
+For new installations only, PostgreSQL bootstrap would create the lifecycle database and roles, revoke PUBLIC access, grant CONNECT narrowly and set restrictive default privileges. The existing PostgreSQL bootstrap superuser remains the bootstrap authority.
+
+For an existing installation, a separate DBA procedure must create the database and roles on the current server without modifying cove, synapse, existing users, passwords or data. Require target-instance confirmation, verified backup and maintenance approval. Do not edit or rerun the current init script against an existing volume: init scripts run only on an empty PostgreSQL data directory.
+
+Add checked-in SQL migrations and a dedicated Drizzle config/journal. Pin migration tooling. Review generated SQL offline; no production schema push. Back up and verify restore, run a one-shot migration with the owner URL, verify schema/grants, then start the app with only the runtime URL. Permission tests must prove the app cannot DDL, access other databases, read migration credentials or alter/delete audit history. No migration is included or run in this phase.
+
+### Backup and restore
+
+Back up cove_lifecycle as a separately named database alongside Synapse/configuration using encrypted off-host storage. Restore lifecycle data consistently with Synapse. A stale lifecycle snapshot can resurrect access: before reopening login, reconcile forward-only revocations from the latest available independent audit/revocation export. Never silently downgrade revoked to active. Test grants, migration version, append-only protections and pending Synapse deletion operations.
+
+### Rollback
+
+Do not drop the database or reverse destructive migrations as an application rollback. Prefer forward-fix migrations. For code rollback, stop lifecycle traffic, restore the prior compatible app image and leave lifecycle schema/data intact. For a defective migration, use a reviewed corrective migration or restore a verified snapshot while login remains offline; reconcile revocations before reopening. Database unavailable means live login remains closed.
+
+### Umbrel / Portainer impact
+
+The current Compose stack has one PostgreSQL service, one runtime database env file and a health-only DATABASE_URL. A future deployment change would need:
+- protected lifecycle runtime env/secret file mounted only into web;
+- migration-only secret file mounted only into a one-shot migration job/operator process;
+- bootstrap changes for new installs and a distinct DBA upgrade procedure for existing volumes;
+- a migration service/profile not automatically run by normal web startup;
+- lifecycle connectivity health checks without granting health access to lifecycle data;
+- backup/restore scripts including cove_lifecycle;
+- Portainer instructions keeping secret values out of the stack editor/Git and preserving host permissions.
+
+No Compose, setup, init, backup, restore, runtime env or running service is changed in this phase.
+
+## 8. Threat analysis
+
+| Threat | Control | Residual risk |
+|---|---|---|
+| Forged/borrowed device ID | Canonical account lookup and immutable binding | Password compromise still enables account access |
+| Revoked ID reuse | Durable tombstone before Synapse login | Direct Synapse/native access is outside gateway |
+| Cross-account rebinding | Global uniqueness and immutable binding | Confirm Synapse device ID uniqueness semantics |
+| Concurrent login/revocation | Locks, fencing, unique constraints, final status check | Crash recovery and lease expiry need tests |
+| App compromise | Runtime role lacks DDL and audit mutation | App can still exercise granted privileges |
+| Health account compromise | Separate database and credentials; no lifecycle grants | Host/DB superuser compromise crosses boundary |
+| Operator compromise | MFA/re-authentication, least privilege, CSRF and audit | Authorized operator can revoke devices |
+| Synapse admin token theft | Server-only secret, restricted use and rotation | Admin API may be broadly privileged |
+| Stale database restore | Reconcile forward-only revocations before login | Needs independent latest revocation source |
+| XSS/same-origin compromise | CSP and supply-chain controls | Script may act through authenticated user session |
+| Browser crypto storage loss | Recovery-required; no automatic replacement | Existing SDK lacks supported preflight; history remains unavailable |
+| Malicious DB administrator | Restricted app role and append-only events | Superuser can rewrite data; external immutable audit needed |
+
+## 9. Decisions required before implementation
+
+1. Approve canonical-Matrix-ID-only login initially, or commission safe account resolution for aliases/3PID.
+2. Select and test the Synapse admin device-deletion endpoint and credential scope.
+3. Select operator authentication/authorization and operator account recovery.
+4. Confirm device ID uniqueness semantics for this Synapse deployment.
+5. Approve backup retention and independent forward-only revocation reconciliation.
+6. Resolve the SDK/browser crypto-continuity blocker. A lifecycle DB neither attests IndexedDB nor restores encryption keys.
+7. Approve environment/secret delivery and the existing-volume DBA migration runbook.
+
+## 10. Approval gate
+
+Architecture proposal only. No application code, schema, migration, environment template, Compose/setup/init/backup/restore script or live deployment has been changed. Do not implement until data model, login semantics, operator authorization, Synapse deletion, backup/restore and crypto-continuity limitations are explicitly approved.
