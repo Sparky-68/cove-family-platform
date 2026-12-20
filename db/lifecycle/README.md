@@ -47,8 +47,11 @@ Before any real deployment:
 2. Apply the migration there with `psql -v ON_ERROR_STOP=1 -d cove_lifecycle -f db/lifecycle/migrations/0001_device_lifecycle.sql`.
 3. Inspect schema ownership, table grants, function grants, trigger definitions and role memberships.
 4. Connect as `cove_lifecycle_app`; prove SELECT/INSERT work as intended, registry identity mutation and reactivation fail, audit UPDATE/DELETE/TRUNCATE fail, and DDL/DELETE fail.
-5. Test concurrent registration/revocation and transaction rollback behaviour.
-6. Have the SQL reviewed before considering a production migration.
+5. Run the runtime permission/invariant checks as `cove_lifecycle_app` against the disposable database:
+   `psql -v ON_ERROR_STOP=1 -d cove_lifecycle -U cove_lifecycle_app -f db/lifecycle/tests/0001_runtime_invariants.sql`.
+   The script wraps all test records in a transaction and rolls them back.
+6. Test concurrent registration/revocation and transaction rollback behaviour; the supplied script does not cover concurrency.
+7. Have the SQL reviewed before considering a production migration.
 
 The migration is intentionally not idempotent. A duplicate-object error is a stop condition: investigate the target database; do not drop objects or rerun with destructive cleanup.
 
