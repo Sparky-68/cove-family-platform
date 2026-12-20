@@ -189,20 +189,19 @@ export default function Inbox({ live }: { live: boolean }) {
       if (!r.ok) throw new Error("Logout request failed");
       const result: { revoked?: boolean } = await r.json();
       revoked = result.revoked === true;
-      if (!revoked) {
-        alert(
-          "Server logout could not be confirmed. The Matrix session may remain valid; remove this device from another verified client.",
-        );
-      }
     } catch {
-      alert(
-        "Server logout could not be confirmed. The Matrix session may remain valid; remove this device from another verified client.",
-      );
+      // The session may remain valid on Synapse. The API clears this browser's
+      // cookie; a later login with the same device ID will replace its token.
     } finally {
       // Release only after the server request has resolved, including errors.
       session?.release();
     }
-    if (revoked) location.reload();
+    if (!revoked) {
+      alert(
+        "Server logout could not be confirmed. The Matrix session may remain valid; remove this device from another verified client.",
+      );
+    }
+    location.reload();
   }
   function mutate(fn: (messages: Message[]) => Message[]) {
     setChats((cs) =>
