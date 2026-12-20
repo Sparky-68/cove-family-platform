@@ -1,0 +1,161 @@
+import type { MatrixClient } from "matrix-js-sdk";
+export type Message = {
+  id: string;
+  from: string;
+  text: string;
+  time: string;
+  pic?: string;
+  heart?: boolean;
+  day?: string;
+};
+export type Chat = {
+  id: string;
+  name: string;
+  people: string[];
+  messages: Message[];
+  unread: number;
+  avatar?: string;
+  invite?: boolean;
+  group?: boolean;
+};
+export const time = (date = new Date()) =>
+  date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+export async function login(
+  user: string,
+  password: string,
+  update: (chats: Chat[]) => void,
+  status: (label: string) => void,
+) {
+  const sdk = await import("matrix-js-sdk");
+  const r = await fetch("/api/session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user, password }),
+  });
+  if (!r.ok)
+    throw Error(
+      r.status === 429
+        ? "Too many attempts. Try again later."
+        : "Sign-in failed. Check your account and server.",
+    );
+  const { user_id, device_id } = await r.json();
+  const c = sdk.createClient({
+    fetchFn: (input, init) =>
+      fetch(input, {
+        ...init,
+        headers: deviceHeaders(init?.headers, device_id),
+        credentials: "same-origin",
+      }),
+    baseUrl: location.origin + "/api/matrix",
+    accessToken: "cookie-session",
+    userId: user_id,
+    deviceId: device_id,
+  });
+  try {
+    await c.initRustCrypto({ useIndexedDB: false });
+    const keys = await c.getCrypto()!.getOwnDeviceKeys();
+    function refresh() {
+      const chats: Chat[] = [];
+      for (const room of c.getRooms()) {
+        const invite = room.getMyMembership() === "invite";
+        if (
+          !invite &&
+          (room.getMyMembership() !== "join" ||
+            room.currentState
+              .getStateEvents(sdk.EventType.RoomEncryption, "")
+              ?.getContent().algorithm !== "m.megolm.v1.aes-sha2")
+        )
+          continue;
+        const messages: Message[] = [];
+        for (const e of room.getLiveTimeline().getEvents()) {
+          if (!e.isEncrypted() || !e.getId() || e.status) continue;
+          const date = new Date(e.getTs());
+          const text =
+            e.isDecryptionFailure() || e.getType() === "m.room.encrypted"
+              ? "Unable to decrypt on this device"
+              : e.getType() === "m.room.message" &&
+                  e.getContent().msgtype === "m.text"
+                ? e.getContent().body
+                : null;
+          if (typeof text === "string")
+            messages.push({
+              id: e.getId()!,
+              text,
+              from: e.getSender() === user_id ? "You" : e.getSender()!,
+              time: time(date),
+              day:
+                date.toDateString() === new Date().toDateString()
+                  ? "Today"
+                  : date.toLocaleDateString(),
+            });
+        }
+        chats.push({
+          id: room.roomId,
+          name: room.name,
+          people: room.getJoinedMembers().map((m) => m.userId),
+          group: room.getJoinedMemberCount() > 2,
+          unread: room.getUnreadNotificationCount(),
+          messages,
+          invite,
+        });
+      }
+      update(chats);
+    }
+    c.on(sdk.ClientEvent.Sync, (state) => {
+      status(
+        ["PREPARED", "SYNCING"].includes(state)
+          ? "Connected"
+          : state === "ERROR"
+            ? "Sync interrupted"
+            : "Connecting",
+      );
+      refresh();
+    });
+    c.on(sdk.MatrixEventEvent.Decrypted, refresh);
+    await c.startClient({ initialSyncLimit: 100 });
+    return { client: c, user: user_id, device: device_id, key: keys.ed25519 };
+  } catch {
+    c.stopClient();
+    await fetch("/api/session", {
+      method: "DELETE",
+      headers: { "X-Cove-Device": device_id },
+    });
+    throw Error("Encrypted session unavailable.");
+  }
+}
+export async function send(c: MatrixClient, id: string, text: string) {
+  const room = c.getRoom(id);
+  if (
+    room?.getMyMembership() !== "join" ||
+    room.currentState.getStateEvents("m.room.encryption", "")?.getContent()
+      .algorithm !== "m.megolm.v1.aes-sha2" ||
+    !(await c.getCrypto()?.isEncryptionEnabledInRoom(id))
+  )
+    throw Error();
+  await c.sendTextMessage(id, text);
+}
+export async function create(c: MatrixClient, name: string, people: string[]) {
+  const sdk = await import("matrix-js-sdk");
+  if (!people.every((x) => /^[a-z0-9._=-]{1,64}$/.test(x))) throw Error();
+  return (
+    await c.createRoom({
+      name: name || undefined,
+      invite: people.map((x) => `@${x}:${c.getDomain()}`),
+      preset: sdk.Preset.PrivateChat,
+      creation_content: { "m.federate": false },
+      initial_state: [
+        {
+          type: sdk.EventType.RoomEncryption,
+          state_key: "",
+          content: { algorithm: "m.megolm.v1.aes-sha2" },
+        },
+      ],
+    })
+  ).room_id;
+}
+
+function deviceHeaders(init: HeadersInit | undefined, id: string) {
+  const h = new Headers(init);
+  h.set("X-Cove-Device", id);
+  return h;
+}

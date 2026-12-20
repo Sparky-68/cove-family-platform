@@ -1,0 +1,9 @@
+*
+!package*.json
+!src
+!src/**
+!public
+!public/**
+!next.config.ts
+!postcss.config.mjs
+!tsconfig.json
