@@ -19,6 +19,7 @@ Create the database and roles through an administrator-controlled, one-time prov
 
 - `cove_lifecycle_owner`: `NOLOGIN`, owns schema and objects, migration-only.
 - `cove_lifecycle_app`: login role used by the COVE lifecycle runtime; no DDL, role membership, database creation or superuser privileges.
+- `cove_lifecycle_revoker`: `NOLOGIN` group role with permission to call only the revocation procedure. No login role is a member yet; do not grant membership until a separate operator-authenticated revocation service has been designed and reviewed.
 - A separate migration login may be granted membership in `cove_lifecycle_owner` so it can `SET ROLE` while applying migrations. It is never mounted into the web runtime.
 
 Illustrative provisioning statements (run only after confirming the names do not already exist):
@@ -30,9 +31,13 @@ CREATE ROLE cove_lifecycle_owner
 CREATE ROLE cove_lifecycle_app
   LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
 
+CREATE ROLE cove_lifecycle_revoker
+  NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+
 CREATE DATABASE cove_lifecycle OWNER cove_lifecycle_owner;
 REVOKE ALL ON DATABASE cove_lifecycle FROM PUBLIC;
 GRANT CONNECT ON DATABASE cove_lifecycle TO cove_lifecycle_app;
+GRANT CONNECT ON DATABASE cove_lifecycle TO cove_lifecycle_revoker;
 ```
 
 **Important:** PostgreSQL's default `PUBLIC CONNECT` grant can allow the app role to connect to other databases on the same cluster. Do not globally revoke existing grants as part of this change. Before using a shared cluster, inspect effective access:
@@ -52,7 +57,7 @@ Set the app role's password out-of-band using the approved secret-management pro
 
 ## Migration
 
-The initial schema is `migrations/0001_device_lifecycle.sql`. It expects the two roles above to exist and a migration connection permitted to `SET ROLE cove_lifecycle_owner`.
+The initial schema is `migrations/0001_device_lifecycle.sql`. It expects `cove_lifecycle_owner`, `cove_lifecycle_app` and `cove_lifecycle_revoker` to exist, plus a migration connection permitted to `SET ROLE cove_lifecycle_owner`.
 
 Before any real deployment:
 
@@ -84,4 +89,4 @@ Do not enable the new environment variable or change deployment configuration as
 - Registry identity fields and registration timestamp are immutable. Revocation is terminal.
 - Audit rows are append-only for the runtime role. PostgreSQL superusers and the object owner can still alter data; this is not an independently immutable external audit service.
 - `metadata` must contain only a small allow-listed set of non-secret operational fields. Never place raw request data, headers, tokens, credentials, keys, secrets or message content in it.
-- The schema does not itself prove crypto-store continuity, authenticate operators, perform Synapse device deletion, or safely distinguish first-time enrolment from lost browser storage. The general web role cannot create an operator audit event or mark upstream Synapse deletion as successful. The stored procedures are not yet wired into COVE; the revocation procedure intentionally has no grant to the web role.
+- The schema does not itself prove crypto-store continuity, authenticate operators, perform Synapse device deletion, or safely distinguish first-time enrolment from lost browser storage. The general web role cannot create an operator audit event or mark upstream Synapse deletion as successful. The `cove_lifecycle_revoker` group role can call the revocation procedure, but it is `NOLOGIN` and has no login member. Do not grant membership to any service until its operator identity proof, recent re-authentication and audit design have been reviewed. The stored procedures are not yet wired into COVE; the revocation procedure intentionally has no grant to the web role.
