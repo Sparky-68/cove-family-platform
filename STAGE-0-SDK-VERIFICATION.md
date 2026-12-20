@@ -213,3 +213,19 @@ Compile-time checks and a successful build do not prove encryption persistence o
 **FINAL STATUS: Stage 0 remains OPEN pending runtime and integration verification.**
 
 **STOP: Stage 1 is not authorised.**
+
+## Post-logout-change local verification — 20 December 2026
+
+After pulling the logout sequencing change, the user ran:
+
+| Command | Result |
+|---|---|
+| `npm run lint` | PASS — zero errors, three Next.js image-optimisation warnings |
+| `npm run build` without DATABASE_URL | Compiled and passed TypeScript, then stopped at page-data collection because DATABASE_URL was required |
+| `DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" npm run build` | PASS — full build, TypeScript, page-data collection and static generation |
+
+The temporary unreachable URL satisfied build-time configuration only. No database connection was made and no production database was accessed.
+
+The logout source change is therefore statically checked and build-checked, not runtime-tested. Synapse logout, concurrent-tab logout and actual upstream token revocation remain unverified.
+
+**Stage 0 summary:** dependency install/version checks, compile-only API checks, lint, production build and the Chromium Web Locks regression test have passed locally. Runtime crypto persistence/restart, device identity continuity, Synapse integration, recovery and Safari/iOS remain unverified. Stage 0's static verification is complete; the runtime acceptance gates remain open.
