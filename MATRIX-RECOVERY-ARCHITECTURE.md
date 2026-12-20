@@ -294,7 +294,7 @@ No such suite was run during this investigation.
 
 ## 11. Implementation gates / open decisions
 
-1. Pin exact matrix-js-sdk 45.4.0 (or select a later reviewed release) with lockfile; confirm all APIs against actual installed declarations/source.
+1. Keep matrix-js-sdk pinned exactly to 45.4.0 and preserve the reviewed lockfile; repeat declaration checks before any SDK upgrade.
 2. Confirm Synapse version supports all required Matrix endpoints and UIA flows.
 3. Support both trusted-device verification and recovery-key route; recovery key is essential when the only device is lost.
 4. Design recovery-key display, confirmation and offline storage UX without sending the key to server components.
@@ -339,3 +339,10 @@ The repository does contain package-lock.json. It resolves matrix-js-sdk 45.4.0 
 The earlier draft also incorrectly associated isDehydrationSupported() with room-key-backup restore. It is only a gate for MSC3814 device dehydration; it is not required for CryptoApi.restoreKeyBackup(). The SDK API exposes restoreKeyBackup(opts?: KeyBackupRestoreOpts): Promise<KeyBackupRestoreResult>, where the result includes total and imported counts.
 
 No local npm ci or TypeScript declaration check was run. Documentation/API references were reviewed, but exact installed declarations must be confirmed by the implementation spike before coding.
+
+
+## Implementation progress update — 20 December 2026
+
+The SDK dependency is now exactly pinned at 45.4.0, with Crypto WASM 19.3.1 retained. Local compile-only API checks, full ESLint and production build have passed; see STAGE-0-SDK-VERIFICATION.md for the precise scope and limitations. The browser Web Locks regression test passed on macOS/Brave. Logout sequencing has been adjusted so the browser lock is not released until the server logout request resolves. These checks do not prove runtime crypto persistence, Synapse revocation or recovery.
+
+The primary blocker remains unresolved: there is no supported read-only pre-initialisation API to attest that an existing Rust crypto IndexedDB store contains the expected identity. A missing local device ID cannot safely be treated as proof of first-time enrolment. No recovery keys, existing crypto stores, lifecycle database or production services have been changed.
