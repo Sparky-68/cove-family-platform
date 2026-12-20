@@ -1,6 +1,6 @@
 # COVE device lifecycle architecture (proposal)
 
-**Status: DESIGN FOR REVIEW ONLY — not implemented.** This proposal covers database isolation, device registration and revocation. It does not solve browser crypto-store integrity or encrypted-history recovery.
+**Status: design plus isolated SQL migration draft — not deployed or runtime-tested.** The initial schema is in `db/lifecycle/migrations/0001_device_lifecycle.sql`; provisioning and test requirements are in `db/lifecycle/README.md`. No database was created or modified. This work does not solve browser crypto-store integrity or encrypted-history recovery.
 
 ## 1. Architecture decisions
 
@@ -241,3 +241,27 @@ No Compose, setup, init, backup, restore, runtime env or running service is chan
 ## 10. Approval gate
 
 Architecture proposal only. No application code, schema, migration, environment template, Compose/setup/init/backup/restore script or live deployment has been changed. Do not implement until data model, login semantics, operator authorization, Synapse deletion, backup/restore and crypto-continuity limitations are explicitly approved.
+
+
+## 8. Schema migration draft — 20 December 2026
+
+A first isolated PostgreSQL migration has been added under `db/lifecycle/migrations/0001_device_lifecycle.sql`. It creates a dedicated `cove_lifecycle` schema containing:
+
+- `device_registry`: canonical Matrix user/device binding, server-default registration timestamp, active/revoked state, terminal revocation fields and update timestamp.
+- `device_lifecycle_events`: UUID event ID, server-default timestamp, event/actor classifications, request correlation ID, controlled reason code and JSON object metadata.
+- Registry trigger: new rows must begin active; account/device identity and registration timestamp cannot be changed; revoked records cannot be changed or deleted; revocation requires a controlled reason.
+- Audit triggers: UPDATE, DELETE and TRUNCATE are rejected.
+- Narrow runtime grants: SELECT; INSERT only for identity columns and event payload columns; UPDATE only for revocation columns. No runtime DDL, DELETE or TRUNCATE grants.
+
+The schema uses a composite primary key for (Matrix user ID, Matrix device ID). Device IDs are treated as opaque and case-sensitive; no global uniqueness assumption is made across different Matrix users.
+
+### Migration safety and limitations
+
+- The migration expects `cove_lifecycle_owner` and `cove_lifecycle_app` to exist. It does not create roles, databases, passwords or deployment configuration.
+- It is intentionally non-idempotent. Duplicate-object errors are stop conditions, not a reason to drop objects or retry destructively.
+- It must be applied only to a newly provisioned, separate `cove_lifecycle` database after review and disposable-PostgreSQL testing. Never apply it to the existing COVE or Synapse database.
+- The migration and provisioning guide have not been executed against PostgreSQL. SQL syntax, trigger behaviour, role grants, concurrent transactions and rollback behaviour remain unverified.
+- No application connection pool, API route, login check, enrollment flow or revocation workflow uses this schema yet. The existing `DATABASE_URL` and deployment settings are unchanged.
+- Database append-only triggers protect against the runtime role, not a database owner or PostgreSQL superuser. Stronger tamper evidence requires an external audit sink.
+
+The current phase is therefore **schema draft only**, not a functioning device lifecycle control. Do not enable production enforcement until disposable integration tests and the separate browser identity-continuity gate are resolved.
