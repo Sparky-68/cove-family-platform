@@ -56,6 +56,8 @@ export async function login(
     // Do not disable it: doing so makes this device crypto state ephemeral.
     // Keep exactly one MatrixClient active for this IndexedDB at a time (SDK requirement).
     await c.initRustCrypto();
+    // Fail closed: do not share room keys with unverified devices by default.
+    c.getCrypto()!.globalBlacklistUnverifiedDevices = true;
     const keys = await c.getCrypto()!.getOwnDeviceKeys();
     function refresh() {
       const chats: Chat[] = [];
