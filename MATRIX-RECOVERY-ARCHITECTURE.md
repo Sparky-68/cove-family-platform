@@ -1,7 +1,7 @@
 # COVE Matrix encryption recovery architecture
 
 **Status: investigation and proposal only — not implemented or tested.**  
-**SDK target:** matrix-js-sdk 45.4.0. The repository declares the range ^45.4.0 and has no lockfile in the inspected branch; the exact resolved build is therefore not reproducibly pinned.
+**SDK target:** matrix-js-sdk 45.4.0. The repository declares ^45.4.0 in package.json. package-lock.json (lockfileVersion 3) resolves matrix-js-sdk exactly to 45.4.0 and @matrix-org/matrix-sdk-crypto-wasm to 19.3.1. The manifest is still a range, so exact pinning is recommended. See RECOVERY-IMPLEMENTATION-PLAN.md.
 
 ## Recommendation
 
@@ -330,3 +330,12 @@ No such suite was run during this investigation.
 - Device management: https://spec.matrix.org/v1.18/client-server-api/#devices
 
 **Approval gate:** proposal only. No COVE code, dependency, config, database, migration, secret or deployment has been changed. Do not implement until recovery UX, trust policy, SDK pin, backup lifecycle and integration test plan are approved.
+
+
+## SDK version and implementation-plan correction
+
+The repository does contain package-lock.json. It resolves matrix-js-sdk 45.4.0 and @matrix-org/matrix-sdk-crypto-wasm 19.3.1; package.json still declares ^45.4.0. The earlier statement that no lockfile existed was incorrect. See RECOVERY-IMPLEMENTATION-PLAN.md for the lockfile evidence, public API signatures, stage sequence and validation limitations.
+
+The earlier draft also incorrectly associated isDehydrationSupported() with room-key-backup restore. It is only a gate for MSC3814 device dehydration; it is not required for CryptoApi.restoreKeyBackup(). The SDK API exposes restoreKeyBackup(opts?: KeyBackupRestoreOpts): Promise<KeyBackupRestoreResult>, where the result includes total and imported counts.
+
+No local npm ci or TypeScript declaration check was run. Documentation/API references were reviewed, but exact installed declarations must be confirmed by the implementation spike before coding.
