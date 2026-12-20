@@ -39,6 +39,12 @@ export async function login(
         : "Sign-in failed. Check your account and server.",
     );
   const { user_id, device_id } = await r.json();
+  // Rust crypto is explicitly not thread-safe across MatrixClient instances
+  // sharing one IndexedDB. Hold an origin/user/device Web Lock for the entire
+  // client lifetime. Unsupported browsers fail closed rather than race.
+  const releaseDeviceLock = await acquireDeviceLock(
+    `cove-matrix-crypto:${location.origin}:${user_id}:${device_id}`,
+  );
   const c = sdk.createClient({
     fetchFn: (input, init) =>
       fetch(input, {
@@ -118,9 +124,10 @@ export async function login(
     });
     c.on(sdk.MatrixEventEvent.Decrypted, refresh);
     await c.startClient({ initialSyncLimit: 100 });
-    return { client: c, user: user_id, device: device_id, key: keys.ed25519 };
+    return { client: c, user: user_id, device: device_id, key: keys.ed25519, release: releaseDeviceLock };
   } catch {
     c.stopClient();
+    releaseDeviceLock();
     await fetch("/api/session", {
       method: "DELETE",
       headers: { "X-Cove-Device": device_id },
@@ -163,4 +170,35 @@ function deviceHeaders(init: HeadersInit | undefined, id: string) {
   const h = new Headers(init);
   h.set("X-Cove-Device", id);
   return h;
+}
+
+/**
+ * Acquire an exclusive browser lock for this Matrix device. The lock is held
+ * until the returned release function is called. Browser lock ownership is
+ * automatically released if the tab/process exits or crashes.
+ */
+function acquireDeviceLock(name: string): Promise<() => void> {
+  if (!("locks" in navigator) || !navigator.locks?.request) {
+    throw new Error("This browser cannot safely coordinate encrypted sessions. Use a supported browser.");
+  }
+  return new Promise((resolve, reject) => {
+    let release!: () => void;
+    let acquired = false;
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    const task = navigator.locks.request(
+      name,
+      { mode: "exclusive", ifAvailable: true },
+      async (lock) => {
+        if (!lock) throw new Error("This Matrix device is already active in another tab.");
+        acquired = true;
+        resolve(() => release());
+        await held;
+      },
+    );
+    void task.catch((error: unknown) => {
+      if (!acquired) reject(error);
+    });
+  });
 }
