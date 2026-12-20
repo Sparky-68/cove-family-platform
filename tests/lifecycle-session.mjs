@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import ts from "typescript";
 import vm from "node:vm";
+import { randomUUID } from "node:crypto";
 
 const routeSource = fs
   .readFileSync("src/app/api/session/route.ts", "utf8")
@@ -31,6 +32,14 @@ const lifecycle = {
     calls.lifecycle.push(["audit", user, device, decision]);
     if (failAudit) throw new Error("audit unavailable");
   },
+  async recordUnknownDenial(user, device, requestId) {
+    calls.lifecycle.push(["unknown-audit", user, device, requestId]);
+    if (failAudit) throw new Error("audit unavailable");
+  },
+  async recordMismatchDenial(user, device, requestId) {
+    calls.lifecycle.push(["mismatch-audit", user, device, requestId]);
+    if (failAudit) throw new Error("audit unavailable");
+  },
 };
 const fetchImpl = async (url, init) => {
   calls.synapse.push([url, init]);
@@ -57,7 +66,10 @@ const sandbox = {
     }),
   },
   exports: {},
+  require: (name) => name === "node:crypto" ? { randomUUID } : {},
+  console: { error: (...args) => calls.operational.push(args) },
 };
+calls.operational = [];
 const js = ts.transpile(
   routeSource + "\nthis.createSessionPost = createSessionPost;",
   { module: ts.ModuleKind.CommonJS },
@@ -87,6 +99,7 @@ const reset = () => {
   calls.synapse.length = 0;
   calls.lifecycle.length = 0;
   calls.cookies.length = 0;
+  calls.operational.length = 0;
   failCheck = false;
   failAudit = false;
   state = "active";
@@ -107,6 +120,9 @@ for (const deniedState of ["revoked", "unknown", "mismatch"]) {
     0,
     `${deniedState} is denied before Synapse`,
   );
+  if (deniedState === "unknown" || deniedState === "mismatch") {
+    assert.ok(calls.lifecycle.some((call) => call[0] === `${deniedState}-audit`));
+  }
   assert.equal(
     calls.cookies.length,
     0,
@@ -126,11 +142,16 @@ failCheck = true;
 assert.equal((await post(validReq())).status, 503);
 assert.equal(calls.synapse.length, 0);
 assert.equal(calls.cookies.length, 0);
+assert.equal(calls.operational.length, 1);
+assert.match(calls.operational[0][0], /lifecycle_database_failure/);
+assert.doesNotMatch(calls.operational[0][0], /@alex|COVE_|upstream-token|password/);
 reset();
 failAudit = true;
 assert.equal((await post(validReq())).status, 503);
 assert.equal(calls.synapse.length, 0, "audit failure blocks Synapse login");
 assert.equal(calls.cookies.length, 0);
+assert.match(calls.operational[0][0], /lifecycle_audit_failure/);
+assert.doesNotMatch(calls.operational[0][0], /@alex|COVE_|upstream-token|password/);
 reset();
 state = "active";
 synapseIdentity = { ...synapseIdentity, user_id: "@other:matrix.test" };

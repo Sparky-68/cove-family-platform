@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { allowed, cookie, error, server, readSession } from "@/gateway";
 import { lifecycleStore } from "@/db/lifecycle";
 
@@ -30,13 +31,36 @@ export function createSessionPost({ lifecycle, fetchImpl, enforcementEnabled }: 
     // This rollout gate stays off until crypto continuity and explicit
     // enrollment have been reviewed; setting it cannot prove either property.
     if (enforcementEnabled) {
-      const state = await lifecycle.checkDevice(user, deviceId);
-      if (state === "revoked") {
-        await lifecycle.recordDecision(user, deviceId, "login_denied_revoked");
-        return error(403);
+      const requestId = randomUUID();
+      let failureCategory = "lifecycle_database_failure";
+      try {
+        const state = await lifecycle.checkDevice(user, deviceId);
+        if (state === "revoked") {
+          failureCategory = "lifecycle_audit_failure";
+          await lifecycle.recordDecision(user, deviceId, "login_denied_revoked");
+          return error(403);
+        }
+        if (state === "unknown") {
+          failureCategory = "lifecycle_audit_failure";
+          await lifecycle.recordUnknownDenial(user, deviceId, requestId);
+          return error(403);
+        }
+        if (state === "mismatch") {
+          failureCategory = "lifecycle_audit_failure";
+          await lifecycle.recordMismatchDenial(user, deviceId, requestId);
+          return error(403);
+        }
+        if (state !== "active") return error(403);
+        failureCategory = "lifecycle_audit_failure";
+        await lifecycle.recordDecision(user, deviceId, "login_allowed");
+      } catch {
+        console.error(JSON.stringify({
+          event: "cove_lifecycle_login_failure",
+          category: failureCategory,
+          request_id: requestId,
+        }));
+        return error(503);
       }
-      if (state !== "active") return error(403);
-      await lifecycle.recordDecision(user, deviceId, "login_allowed");
     }
     const r = await fetchImpl(`${server}/_matrix/client/v3/login`, {
       method: "POST",

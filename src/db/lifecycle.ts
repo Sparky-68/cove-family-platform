@@ -11,6 +11,8 @@ export interface LifecycleStore {
     deviceId: string,
     decision: LoginDecision,
   ): Promise<void>;
+  recordUnknownDenial(userId: string, deviceId: string, requestId: string): Promise<void>;
+  recordMismatchDenial(userId: string, deviceId: string, requestId: string): Promise<void>;
 }
 
 /** Typed, parameterized operations over the isolated lifecycle pool. */
@@ -44,6 +46,20 @@ export function createLifecycleStore(
           '{"source":"session_gateway"}'::jsonb
         )`,
         [userId, deviceId, decision],
+      );
+    },
+    async recordUnknownDenial(userId, deviceId, requestId) {
+      if (!pool) throw new Error("Lifecycle database is not configured");
+      await pool.query(
+        "SELECT cove_lifecycle.audit_unknown_device_denial($1, $2, $3::uuid)",
+        [userId, deviceId, requestId],
+      );
+    },
+    async recordMismatchDenial(userId, deviceId, requestId) {
+      if (!pool) throw new Error("Lifecycle database is not configured");
+      await pool.query(
+        "SELECT cove_lifecycle.audit_device_mismatch_denial($1, $2, $3::uuid)",
+        [userId, deviceId, requestId],
       );
     },
   };
