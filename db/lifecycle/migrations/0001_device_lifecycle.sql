@@ -268,7 +268,7 @@ BEGIN
         actor_type, actor_id, request_id, reason_code, metadata
     ) VALUES (
         p_matrix_user_id, p_matrix_device_id, 'device_revoked',
-        p_actor_type, p_actor_id, p_request_id, p_reason_code,
+        'operator', p_actor_id, p_request_id, p_reason_code,
         '{"source":"registry_function"}'::jsonb
     );
 
