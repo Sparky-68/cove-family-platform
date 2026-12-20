@@ -37,23 +37,25 @@ BEGIN
         RAISE EXCEPTION 'registration audit event was not written exactly once';
     END IF;
 
-    -- If the audit insert fails, the registry insert must roll back with it.
+    -- A duplicate registration must fail without creating another audit event.
     BEGIN
         PERFORM cove_lifecycle.register_device(
-            v_user, v_failed_device, gen_random_uuid()
+            v_user, v_device, gen_random_uuid()
         );
         RAISE EXCEPTION 'TEST_EXPECTED_DENIAL_NOT_RAISED' USING ERRCODE = 'ZX001';
-    EXCEPTION WHEN check_violation THEN
+    EXCEPTION WHEN unique_violation THEN
         NULL;
     END;
 
     SELECT count(*)
       INTO v_failed_count
-      FROM cove_lifecycle.device_registry
-     WHERE matrix_user_id = v_user AND matrix_device_id = v_failed_device;
+      FROM cove_lifecycle.device_lifecycle_events
+     WHERE matrix_user_id = v_user
+       AND matrix_device_id = v_device
+       AND event_type = 'device_registered';
 
-    IF v_failed_count <> 0 THEN
-        RAISE EXCEPTION 'failed registration left a registry row behind';
+    IF v_failed_count <> 1 THEN
+        RAISE EXCEPTION 'duplicate registration created an unexpected audit event';
     END IF;
 
     -- The runtime role cannot rewrite or delete the canonical binding.
