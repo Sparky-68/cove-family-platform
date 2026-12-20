@@ -1,6 +1,6 @@
 # Stage 0 — Matrix SDK verification
 
-**Status: BLOCKED — review required before Stage 1.**
+**Status: LOCAL BUILD AND STATIC CHECKS PASSED — RUNTIME VERIFICATION OUTSTANDING.**
 
 ## Scope and safety
 
@@ -138,7 +138,9 @@ The build compiled successfully and its TypeScript phase completed before the co
 - No database or deployment changes.
 - No changes to `main`.
 
-### Outstanding Stage 0 work
+### Historical outstanding work — superseded by latest results
+
+The following items were outstanding at the time of the original addendum. Their latest status is recorded in the verification section below.
 
 1. Expand the compile-only test to cover all required public API signatures and callback types.
 2. Review the four moderate npm audit findings.
@@ -147,3 +149,60 @@ The build compiled successfully and its TypeScript phase completed before the co
 5. Re-run checks and record the final results.
 
 **Status: PARTIALLY VERIFIED — Stage 0 remains open. Stage 1 is not authorised.**
+
+
+## Latest local verification — 20 December 2026
+
+This section supersedes earlier validation results in this report.
+
+### Confirmed results
+
+| Check | Result |
+|---|---|
+| npm ci | PASS |
+| Matrix SDK | 45.4.0 |
+| Crypto WASM | 19.3.1 |
+| Expanded recovery API TypeScript checks | PASS |
+| New test-file ESLint | PASS |
+| Full project ESLint | PASS — zero errors, three image warnings |
+| Production build | PASS — temporary unreachable local DATABASE_URL |
+
+The production build used a deliberately unreachable local database URL.
+No production database was accessed.
+
+### Dependency security
+
+npm audit reported four moderate findings associated with:
+
+- drizzle-kit 0.31.10
+- @esbuild-kit/esm-loader 2.6.5
+- @esbuild-kit/core-utils 3.3.2
+- esbuild 0.18.20
+
+The dependency chain was investigated. Updating Drizzle Kit to 0.31.11 does not remove the obsolete loader.
+
+Decision: leave dependencies unchanged. Do not use forced upgrades or unverified overrides. Reassess when an appropriate stable upstream fix is available.
+
+### Outstanding runtime verification — NOT VERIFIED
+
+- Browser restart and IndexedDB persistence.
+- Matrix device identity continuity.
+- Synapse integration.
+- Cross-signing and Secure Secret Storage.
+- Encrypted room-key backup and recovery.
+- New-device verification and revocation.
+- Server-side device lifecycle registration and enforcement.
+
+Compile-time checks and a successful build do not prove encryption persistence or recovery works at runtime.
+
+### Safety and scope
+
+- No production database or Synapse deployment accessed.
+- No live cryptographic operations performed.
+- No dependency or database schema changes made.
+- No deployment secrets or configuration changed.
+- Stage 1 has not started.
+
+**FINAL STATUS: Stage 0 remains OPEN pending runtime and integration verification.**
+
+**STOP: Stage 1 is not authorised.**

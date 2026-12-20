@@ -287,7 +287,7 @@ export default function Inbox({ live }: { live: boolean }) {
             placeholder="Password"
           />
           <p>
-            This browser uses a persistent Matrix device ID. Keep this browser's site
+            This browser uses a persistent Matrix device ID. Keep this browser&apos;s site
             storage intact. If storage is cleared or the device is revoked, stop
             and use the recovery process; do not register a replacement device.
           </p>
