@@ -310,7 +310,8 @@ BEGIN
       INTO v_status
       FROM cove_lifecycle.device_registry
      WHERE matrix_user_id = p_matrix_user_id
-       AND matrix_device_id = p_matrix_device_id;
+       AND matrix_device_id = p_matrix_device_id
+     FOR UPDATE;
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'lifecycle event requires an existing device binding';
