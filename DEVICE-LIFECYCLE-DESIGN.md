@@ -39,7 +39,7 @@ Matrix device IDs are opaque and must be treated as case-sensitive. The current 
 
 Append-only event history: UUID, canonical user/device IDs, event type, server timestamp, actor type and stable operator identifier, correlation ID, controlled reason code and allow-listed metadata. The current migration allows device_registered, login_allowed, login_denied_revoked, revocation_requested, device_revoked, synapse_deletion_confirmed and synapse_deletion_failed. Keep application event names aligned with the database constraint; add new types only through a reviewed migration.
 
-Do not store passwords, access/refresh tokens, cookies, encryption keys, recovery secrets, request bodies or arbitrary headers. The runtime role receives SELECT only on the audit table. Event creation goes through a SECURITY DEFINER append procedure with an event-type allowlist and device-state check. Registration uses a separate procedure that writes the registry row and registration event atomically. The owner role remains migration-only. This protects against the application role, not a PostgreSQL superuser; stronger tamper evidence needs an external immutable audit sink.
+Do not store passwords, access/refresh tokens, cookies, encryption keys, recovery secrets, request bodies or arbitrary headers. The runtime role receives SELECT only on the audit table. Event creation goes through a SECURITY DEFINER append procedure restricted to login outcome events, hard-coded to the system actor, and checked against the locked device state. It cannot create operator events or claim Synapse deletion succeeded. Registration uses a separate procedure that derives the account actor from the canonical Matrix user ID and writes the registry row and registration event atomically. The owner role remains migration-only. This protects against the application role, not a PostgreSQL superuser; stronger tamper evidence needs an external immutable audit sink.
 
 ### Optional lifecycle_operations
 
@@ -72,7 +72,7 @@ To reject a revoked ID before calling Synapse /login, COVE must know the canonic
 7. Recheck active status under the same serialized operation immediately before issuing the COVE session cookie. If revocation won the race, issue no cookie and best-effort invalidate the upstream token.
 8. Return the protected COVE session cookie only after every check succeeds.
 
-The current implementation stores the upstream access token in a protected cookie. This proposal does not change that existing mechanism; it remains a separate security-review item.
+The current implementation stores the upstream access token in a protected cookie. The session gateway now validates the Synapse response fields and, if Synapse returns an unexpected device ID or malformed identity/token fields, best-effort calls `/logout` for any returned token before rejecting the login. This cleanup is not a substitute for lifecycle registry enforcement; it remains a separate security-review item.
 
 ### Explicit first-device enrollment
 
@@ -216,7 +216,7 @@ No Compose, setup, init, backup, restore, runtime env or running service is chan
 |---|---|---|
 | Forged/borrowed device ID | Canonical account lookup and immutable binding | Password compromise still enables account access |
 | Revoked ID reuse | Durable tombstone before Synapse login | Direct Synapse/native access is outside gateway |
-| Cross-account rebinding | Global uniqueness and immutable binding | Confirm Synapse device ID uniqueness semantics |
+| Account/device binding substitution | Immutable composite account/device key; registry lookup must use canonical user ID and device ID together | Login must resolve canonical user ID safely before lookup |
 | Concurrent login/revocation | Locks, fencing, unique constraints, final status check | Crash recovery and lease expiry need tests |
 | App compromise | Runtime role lacks DDL and audit mutation | App can still exercise granted privileges |
 | Health account compromise | Separate database and credentials; no lifecycle grants | Host/DB superuser compromise crosses boundary |
@@ -251,7 +251,8 @@ A first isolated PostgreSQL migration has been added under `db/lifecycle/migrati
 - Registry trigger: new rows must begin active; account/device identity and registration timestamp cannot be changed; revoked records cannot be changed or deleted; revocation requires a controlled reason.
 - Audit triggers: UPDATE, DELETE and TRUNCATE are rejected.
 - Runtime role has SELECT only on the two tables and EXECUTE on `register_device` and the constrained operational-event append function. It has no direct table-write, DDL, DELETE or TRUNCATE privileges.
-- `register_device` creates the registry row and registration audit event in one transaction. The general web role cannot execute `revoke_device`; that grant is withheld until a separate operator-authenticated revocation service is designed. The function is present but not callable by the web role.
+- `register_device` creates the registry row and registration audit event in one transaction, and derives the actor identity from the canonical Matrix user ID. The general web role cannot forge operator actors or Synapse-deletion outcome events through the login-event procedure.
+- The general web role cannot execute `revoke_device`; that grant is withheld until a separate operator-authenticated revocation service is designed. The function is present but not callable by the web role.
 
 The schema uses a composite primary key for (Matrix user ID, Matrix device ID). Device IDs are treated as opaque and case-sensitive; no global uniqueness assumption is made across different Matrix users.
 
