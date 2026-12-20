@@ -287,8 +287,9 @@ export default function Inbox({ live }: { live: boolean }) {
             placeholder="Password"
           />
           <p>
-            This web device is temporary. Reloading loses your keys and access
-            to prior messages. Use one tab and sign out before closing.
+            This browser uses a persistent Matrix device ID. Keep this browser's site
+            storage intact. If storage is cleared or the device is revoked, stop
+            and use the recovery process; do not register a replacement device.
           </p>
           <button className="primary" disabled={busy}>
             {busy ? "Connecting…" : "Sign in"}
