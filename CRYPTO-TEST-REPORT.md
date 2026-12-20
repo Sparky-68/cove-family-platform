@@ -2,20 +2,22 @@
 
 **Branch:** `cove-crypto-persistence-recovery-2026-12-20`  
 **Assessment date:** 2026-12-20  
-**Status:** **NOT CLEARED — runtime verification incomplete**
+**Status:** **NOT CLEARED — identity parameter implemented; recovery and runtime verification incomplete**
 
 ## Executive result
 
-The code now initializes Rust crypto with the browser SDK default (IndexedDB) and acquires an account-scoped Web Lock before login, holding it for the client lifetime. A Chromium Web Locks regression test has been added.
+The code initializes Rust crypto with the browser SDK default (IndexedDB), acquires an account-scoped Web Lock before login, and now persists a non-secret COVE device ID in localStorage. The session route forwards that ID to Synapse's supported `device_id` login parameter and checks that Synapse returns the same ID. A Chromium Web Locks regression test has been added.
 
 No repository command or browser test was executed in this environment. The GitHub connector can inspect and commit source, but it does not provide a shell/runtime for npm, Playwright, Synapse or browser execution. Therefore every build, lint, typecheck, audit and integration result below is explicitly **NOT RUN**, not passed.
 
-A significant persistence blocker was identified: `src/app/api/session/route.ts` calls Synapse `/login` with `initial_device_display_name` but does not send a stable `device_id`. Synapse therefore creates a new Matrix device on each fresh login. IndexedDB persistence alone cannot restore the previous Matrix device's crypto identity if the next login uses a different device ID. This must be corrected and tested before claiming browser identity continuity.
+The original missing `device_id` defect is corrected in source. This is not yet proof of end-to-end continuity: IndexedDB availability, stored device-key continuity, message decryption and revocation recovery remain untested. Matrix specifies that a supplied unknown device ID creates a new device; therefore a previously deleted/revoked ID could be recreated by login unless COVE adds an independent server-side tombstone/authorization check. That protection is not implemented.
 
 ## Changes on this branch
 
 - `src/app/messenger.ts`: removed `useIndexedDB: false`; uses `initRustCrypto()`.
-- `src/app/messenger.ts`: acquires an exclusive Web Lock scoped to origin and Matrix username before login; holds it for the Matrix client lifetime; releases on logout or failed login/client initialization.
+- `src/app/messenger.ts`: acquires an exclusive Web Lock scoped to origin and Matrix username before login; holds it for the Matrix client lifetime; releases on logout or failed login/client initialization. Generates and reuses a per-account `COVE_<32 hex>` device ID in localStorage. This value is an identifier only, not a credential or encryption secret.
+- `src/app/api/session/route.ts`: validates the COVE device-ID format, forwards it as Matrix `device_id`, and rejects a response with a different ID. Matrix's documented behaviour is to reuse a known device ID and invalidate the previous access token assigned to it; an unknown ID creates a device.
+- `src/app/inbox.tsx`: warns users to preserve browser storage and not self-register a replacement after storage loss/revocation.
 - `src/app/inbox.tsx`: releases the lock during explicit logout and updates the browser storage warning.
 - `src/app/messenger.ts`: sets the SDK `globalBlacklistUnverifiedDevices` policy to true for the client.
 - `src/app/devices.tsx`: UI wording distinguishes local fingerprint trust from interactive SAS/cross-signing.
@@ -52,9 +54,9 @@ No real Matrix login, Rust crypto initialization, encrypted send/receive, browse
 
 ### Blocking defect
 
-The COVE login route does not provide a stable Matrix device ID on login. Each login may create a new device. Consequently the current implementation does **not** prove that a browser reload reconnects to the same crypto identity. This is a code-level finding, not a runtime test result.
+The COVE route now sends a stable, validated device ID. Matrix Client-Server API documentation confirms that a supplied known ID reuses that device, while an unknown ID creates a device; supplying the ID also invalidates any previous access token assigned to it. This gives the browser a stable server-side device name, but does not itself prove that the IndexedDB store is present or belongs to that identity.
 
-Next implementation should define a stable, non-secret browser device identifier and pass it through the server login route to Synapse's supported `device_id` login parameter. It must also define safe handling for IndexedDB loss: never silently replace keys under an existing device identity. A disposable test account must prove reload continuity and a deliberate storage-loss/new-device recovery path before release.
+**Still blocking:** no preflight check currently proves that the Rust crypto IndexedDB store exists and contains this device's keys before `initRustCrypto()` runs. A first-time store and a cleared store therefore are not yet distinguished safely. Also, Matrix login's documented unknown-ID behaviour can recreate a deleted device ID; COVE needs a server-side revocation tombstone or an equivalent authenticated device lifecycle check before it can guarantee that revoked IDs are not silently recreated. Do not clear local storage or IndexedDB as a recovery step. A disposable Synapse test must prove identity continuity and storage-loss handling before release.
 
 ## Multiple tabs
 
@@ -90,18 +92,19 @@ Safari/iOS may suspend or terminate background tabs and may evict website storag
 
 ## Security risks still open
 
-1. No stable Matrix device ID across fresh logins: IndexedDB crypto identity continuity is not established.
-2. No recovery flow for cleared/evicted IndexedDB or a second device.
-3. Web Locks test is unexecuted; no real multi-tab Matrix integration evidence.
-4. Global unverified-device blacklist policy has not been tested against room-level overrides and actual outbound room-key events.
-5. Manual fingerprint trust is not SAS/cross-signing.
-6. No automated device-change notification or safe lost-device revocation workflow.
-7. No current dependency audit or reproducible lockfile evidence.
-8. No runtime typecheck, lint, production build, browser test or Synapse integration result.
-9. No physical Safari/iOS storage tests.
+1. Stable Matrix device ID is now passed through login, but IndexedDB ownership/key continuity is unverified; missing/corrupt store detection is not implemented.
+2. A deleted/revoked Matrix device ID can be recreated by Matrix login if supplied as an unknown ID; COVE has no server-side tombstone yet.
+3. No recovery flow for cleared/evicted IndexedDB or a second device.
+4. Web Locks test is unexecuted; no real multi-tab Matrix integration evidence.
+5. Global unverified-device blacklist policy has not been tested against room-level overrides and actual outbound room-key events.
+6. Manual fingerprint trust is not SAS/cross-signing.
+7. No automated device-change notification or safe lost-device revocation workflow.
+8. No current dependency audit or reproducible lockfile evidence.
+9. No runtime typecheck, lint, production build, browser test or Synapse integration result.
+10. No physical Safari/iOS storage tests.
 
 ## Recommended next milestone
 
-**Do not proceed to native iOS.** First implement stable per-browser Matrix device identity and safe IndexedDB-loss handling, then run a disposable Synapse-backed Playwright test that uses the real installed matrix-js-sdk Rust crypto implementation (no crypto mocks). Prove first registration, encrypted send/receive, close/reopen, same device ID and keys, historical decryption, storage-loss handling, and concurrent-tab exclusion. Separately test the effective unverified-device key-sharing policy and revocation behaviour using actual Matrix devices.
+**Do not proceed to native iOS.** Next implement fail-closed IndexedDB identity checks and a server-side revocation tombstone, then run a disposable Synapse-backed Playwright test that uses the real installed matrix-js-sdk Rust crypto implementation (no crypto mocks). Prove first registration, encrypted send/receive, close/reopen, same device ID and keys, historical decryption, storage-loss handling, and concurrent-tab exclusion. Separately test the effective unverified-device key-sharing policy and revocation behaviour using actual Matrix devices.
 
 Only after those tests pass should the team review this report and decide whether to begin cross-signing, Secure Secret Storage and encrypted key backup.
