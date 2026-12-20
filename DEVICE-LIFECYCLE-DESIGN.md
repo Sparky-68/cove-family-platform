@@ -30,15 +30,14 @@ Use version-controlled SQL migrations and a separate lifecycle migration journal
 - Status: active or revoked.
 - Nullable server-generated revocation timestamp.
 - Controlled revocation reason code.
-- References to registration and revocation audit events.
-- Version integer for optimistic concurrency.
-- Unique key on (Matrix user ID, Matrix device ID).
+- Composite primary key on (Matrix user ID, Matrix device ID).
+- Registration and revocation are recorded in the separate append-only event table by the application transaction.
 
-A device ID must never be rebound to another account. Enforce a global UNIQUE constraint on Matrix device ID if this Synapse deployment guarantees global uniqueness; otherwise use a separate immutable binding table with a global unique device ID. Confirm the homeserver semantics before choosing the constraint. Treat IDs as case-sensitive opaque identifiers.
+Matrix device IDs are opaque and must be treated as case-sensitive. The current schema deliberately does not assume device IDs are globally unique across different Matrix users; the immutable binding is the account/device pair. Confirm Synapse's deployed semantics before considering any stronger global constraint.
 
 ### device_lifecycle_events
 
-Append-only event history: UUID, canonical user/device IDs, event type, server timestamp, actor type and stable operator identifier, correlation ID, controlled reason code and allow-listed metadata. Event types include registered, revocation_requested, revoked, revocation_failed, synapse_device_deleted, synapse_deletion_failed and login_denied_revoked.
+Append-only event history: UUID, canonical user/device IDs, event type, server timestamp, actor type and stable operator identifier, correlation ID, controlled reason code and allow-listed metadata. The current migration allows device_registered, login_allowed, login_denied_revoked, revocation_requested, device_revoked, synapse_deletion_confirmed and synapse_deletion_failed. Keep application event names aligned with the database constraint; add new types only through a reviewed migration.
 
 Do not store passwords, access/refresh tokens, cookies, encryption keys, recovery secrets, request bodies or arbitrary headers. Give the runtime role INSERT but not UPDATE/DELETE on events. A trigger should reject UPDATE/DELETE for ordinary roles. The owner role remains migration-only. This protects against the application role, not a PostgreSQL superuser; stronger tamper evidence needs an external immutable audit sink.
 
@@ -49,7 +48,7 @@ A separate mutable operational table can track retries, leases, fencing versions
 ### Invariants
 
 1. Account/device binding is immutable.
-2. A device ID cannot be rebound to another Matrix account.
+2. A canonical account/device pair cannot be rebound or reactivated; equal opaque device-ID strings on different accounts are not treated as a collision.
 3. Revoked is terminal; no reactivation or reuse.
 4. Audit events are append-only.
 5. A browser-supplied ID is a lookup hint only and cannot create a trusted row.
