@@ -166,7 +166,7 @@ The APIs below are documented for the locked SDK release line. Confirm them agai
 
 ### Stage 4 — Backup creation and trust
 
-**SDK:** call checkKeyBackupAndEnable(). If no backup exists on a confirmed first setup, call resetKeyBackup() once, then checkKeyBackupAndEnable() again. Require trustInfo.trusted === true and matchesDecryptionKey === true; inspect getActiveSessionBackupVersion() and getKeyBackupInfo().
+**Superseded:** do not use `resetKeyBackup()` to create the first backup. It has replacement semantics and the no-backup check/reset sequence is not atomic across devices. See [PHASE-2-RECOVERY-FOUNDATION-ASSESSMENT.md](PHASE-2-RECOVERY-FOUNDATION-ASSESSMENT.md). Backup creation remains blocked until a safe create-only operation or serialized protocol is demonstrated.
 
 **UI:** show backup enabled/not enabled and attention state. Do not claim every historical session is backed up just because a version exists.
 
