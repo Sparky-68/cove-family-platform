@@ -27,24 +27,35 @@ export async function login(
   status: (label: string) => void,
 ) {
   const sdk = await import("matrix-js-sdk");
-  const r = await fetch("/api/session", {
+  // Acquire before issuing login: each Matrix login can create a new device,
+  // so the lock must be account-scoped rather than based on the returned ID.
+  const releaseDeviceLock = await acquireDeviceLock(
+    `cove-matrix-crypto:${location.origin}:${user.toLowerCase()}`,
+  );
+  let r: Response;
+  try {
+    r = await fetch("/api/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ user, password }),
-  });
-  if (!r.ok)
+    });
+    if (!r.ok)
     throw Error(
       r.status === 429
         ? "Too many attempts. Try again later."
         : "Sign-in failed. Check your account and server.",
     );
+    throw Error(
+      r.status === 429
+        ? "Too many attempts. Try again later."
+        : "Sign-in failed. Check your account and server.",
+    );
+  } catch (error) {
+    releaseDeviceLock();
+    throw error;
+  }
   const { user_id, device_id } = await r.json();
-  // Rust crypto is explicitly not thread-safe across MatrixClient instances
-  // sharing one IndexedDB. Hold an origin/user/device Web Lock for the entire
-  // client lifetime. Unsupported browsers fail closed rather than race.
-  const releaseDeviceLock = await acquireDeviceLock(
-    `cove-matrix-crypto:${location.origin}:${user_id}:${device_id}`,
-  );
+  // Hold the account lock for the complete crypto client lifetime.
   const c = sdk.createClient({
     fetchFn: (input, init) =>
       fetch(input, {
