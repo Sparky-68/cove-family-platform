@@ -95,11 +95,11 @@ CREATE TABLE cove_lifecycle.device_lifecycle_events (
             AND metadata - ARRAY['source', 'synapse_status', 'operation_version']::text[] = '{}'::jsonb
             AND (
                 NOT (metadata ? 'source')
-                OR metadata->>'source' IN ('registry_trigger', 'session_gateway', 'operator_console')
+                OR COALESCE(metadata->>'source' IN ('registry_trigger', 'session_gateway', 'operator_console'), false)
             )
             AND (
                 NOT (metadata ? 'synapse_status')
-                OR metadata->>'synapse_status' IN ('pending', 'success', 'failure')
+                OR COALESCE(metadata->>'synapse_status' IN ('pending', 'success', 'failure'), false)
             )
             AND (
                 NOT (metadata ? 'operation_version')
