@@ -1,6 +1,6 @@
 # COVE Matrix recovery — implementation plan and verification record
 
-**Status: PLAN ONLY — no application implementation authorised or performed.**  
+**Status: recovery actions remain plan-only; a read-only recovery status check is implemented.**
 **Branch:** cove-crypto-persistence-recovery-2026-12-20  
 **Locked SDK:** matrix-js-sdk **45.4.0**  
 **Locked Rust crypto WASM:** @matrix-org/matrix-sdk-crypto-wasm **19.3.1**
@@ -10,6 +10,12 @@
 Use Matrix-native recovery through the Rust crypto backend: cross-signing, Secure Secret Storage (SSSS), encrypted room-key backup, and SAS/QR verification or SSSS recovery on a new device. Keep the COVE lifecycle registry as a separate gateway policy control plane.
 
 Do not implement recovery until the existing-device storage-continuity problem is resolved or an explicit fail-closed product policy is approved. The SDK exposes post-initialization status APIs, but no supported read-only preflight that proves the original Rust IndexedDB store exists and still contains its private identity keys before initRustCrypto() can create or alter state.
+
+## Read-only status implementation update
+
+Settings now offers an explicit read-only check using `getDeviceVerificationStatus`, `getCrossSigningStatus`, `getSecretStorageStatus`, `getKeyBackupInfo` and, when backup metadata exists, `isKeyBackupTrusted`. The UI reports device verification, cross-signing/SSSS readiness and backup trust/key-match status without showing raw backup metadata. It does not call bootstrap/reset, load recovery secrets, restore keys, revoke devices or mutate backup state. Its results do not prove existing IndexedDB continuity, recovery-key possession, backup completeness, or that all historical messages decrypt. It is diagnostic status, not recovery.
+
+Mocked helper checks exist in `tests/recovery-status.mjs`. They do not replace the disposable Synapse and browser matrix in this plan. Existing stores, Matrix account state and backups were not accessed. Lifecycle enforcement remains disabled.
 
 ## 1. Exact dependency verification
 
@@ -443,7 +449,7 @@ The project owner has authorised continuing the six scoped security tasks on thi
 - No supported read-only pre-init SDK check proves that Rust crypto IndexedDB contains the expected identity.
 - Missing local device ID remains ambiguous between first enrolment and lost browser storage. Do not silently create a replacement for an existing account.
 - Logout runtime behaviour against Synapse and simultaneous tabs is not tested.
-- Lifecycle database/migrations/enforcement, cross-signing, SSSS, encrypted room-key backup/recovery and SAS/QR verification remain unimplemented.
+- Lifecycle database migrations and the disabled runtime integration exist; production login enforcement remains disabled. Cross-signing bootstrap, SSSS setup, encrypted room-key backup/recovery and SAS/QR recovery flows remain unimplemented.
 - Browser restart, IndexedDB persistence, Safari/iOS and real disposable Synapse integration remain untested.
 
 This update records the current work status; it does not authorise destructive recovery, production deployment, live database changes or weakening any security gate.

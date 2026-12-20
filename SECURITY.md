@@ -72,14 +72,18 @@ The recovery key is a high-value secret: show it once, require confirmation of o
 
 The cove_lifecycle database remains a policy registry only. It must never store cryptographic keys or claim that a registered device is cryptographically trusted. Matrix remains authoritative for cross-signing, verification, SSSS and room-key backup. A new recovery device receives a new Matrix device ID and lifecycle row; revoked IDs remain revoked.
 
-**SDK pin caveat:** package.json declares matrix-js-sdk ^45.4.0 and the inspected branch has no lockfile. Exact resolved code is therefore not pinned. Pin and verify actual 45.4.0 declarations/source before implementation. The design and API inventory are in [MATRIX-RECOVERY-ARCHITECTURE.md](MATRIX-RECOVERY-ARCHITECTURE.md).
+**SDK version status:** package.json pins `matrix-js-sdk` to 45.4.0, and package-lock.json resolves `@matrix-org/matrix-sdk-crypto-wasm` to 19.3.1. The exact installed versions were verified. The earlier range/no-lockfile note below is superseded by this correction.
 
-No recovery feature, native iOS work, dependency change, migration or deployment change has been made. All recovery workflows remain unimplemented and untested.
+No recovery action, native iOS work, dependency change, migration or deployment change has been made. All recovery workflows remain unimplemented and untested.
+
+### Read-only recovery status update
+
+COVE now has an explicit Settings status check that reads the pinned SDK's current-device verification, cross-signing, Secret Storage and room-key-backup trust status. It does not bootstrap or reset keys, create/replace a backup, unlock SSSS, restore room keys, revoke devices, or claim local crypto-store continuity. Missing/untrusted status remains a stop condition; no recovery flow is provided. Mocked helper tests are not Matrix/Synapse or browser persistence integration evidence. Keep lifecycle login enforcement disabled.
 
 
 ## Recovery implementation planning — exact dependency and API status
 
-The current feature branch includes package-lock.json (lockfileVersion 3), which resolves matrix-js-sdk 45.4.0 and @matrix-org/matrix-sdk-crypto-wasm 19.3.1. package.json still uses the range ^45.4.0; pin the manifest to 45.4.0 in a later approved implementation change. The earlier statement that no lockfile existed was incorrect.
+The current feature branch includes package-lock.json (lockfileVersion 3), which resolves matrix-js-sdk 45.4.0 and @matrix-org/matrix-sdk-crypto-wasm 19.3.1. package.json pins matrix-js-sdk to 45.4.0. No dependency change is proposed by this recovery status update.
 
 The proposed recovery APIs include CryptoApi.bootstrapCrossSigning, bootstrapSecretStorage, createRecoveryKeyFromPassphrase, checkKeyBackupAndEnable, isKeyBackupTrusted, loadSessionBackupPrivateKeyFromSecretStorage and restoreKeyBackup. The plan records UIA and secret-storage callback signatures. SDK documentation was reviewed, but local declaration compilation was not performed; require npm ci and a TypeScript API spike before implementation.
 

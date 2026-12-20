@@ -193,6 +193,14 @@ Approve the recovery model, key-handling UX, verification policy, exact SDK pin,
 
 ## Recovery implementation planning — 2026-12-20
 
+### Read-only status implementation update
+
+`src/app/recovery-status.ts` and an Encryption recovery status view in Settings use supported matrix-js-sdk 45.4.0 read-only methods for current-device verification, cross-signing status, Secret Storage status and backup metadata/trust. Backup versions and raw metadata are not exposed in the UI. The view explicitly warns that SDK status does not attest the original IndexedDB device identity or guarantee complete historical-message recovery. It performs no bootstrap, reset, secret unlock, restore, device revocation or backup mutation.
+
+Mocked tests are in `tests/recovery-status.mjs`; they cover ready/missing/error reporting and check no mutating API is used. `node tests/recovery-status.mjs`, `npm run typecheck`, and `npm run lint` were executed; lint has the existing three image warnings. No disposable Synapse account, real cross-signing, SSSS, backup/restore, browser restart, IndexedDB loss, wrong-key, or device revocation test was run. Existing crypto stores and Matrix server state were not accessed. Full recovery remains unimplemented; lifecycle login enforcement remains disabled. Exact installed dependencies remain matrix-js-sdk 45.4.0 and @matrix-org/matrix-sdk-crypto-wasm 19.3.1.
+
+No dependency, database, deployment, encryption identity, recovery secret or backup was changed.
+
 Created RECOVERY-IMPLEMENTATION-PLAN.md with the staged build sequence, API inventory/signatures, UI/server/failure/security requirements, existing-device continuity assessment and real integration acceptance tests.
 
 ### Exact dependency correction
