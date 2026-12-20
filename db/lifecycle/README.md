@@ -71,6 +71,16 @@ Before any real deployment:
 6. Test concurrent registration/revocation and transaction rollback behaviour; the supplied script does not cover concurrency.
 7. Have the SQL reviewed before considering a production migration.
 
+For the denial-audit extension, apply `migrations/0002_lifecycle_audit_extension.sql`
+only after migration 0001 on the same disposable database, then run
+`tests/0002_audit_extension.sql` as `cove_lifecycle_app`. The extension records
+attempted account/device identifiers in the existing audit columns; restrict
+audit-table readers accordingly. It provides no database event for a database
+outage, because PostgreSQL cannot record while unavailable. The application
+emits only a structured category and generated request UUID to its existing
+server log for lifecycle lookup/audit failures. Logging errors and identifiers
+are not returned to clients.
+
 The migration is intentionally not idempotent. A duplicate-object error is a stop condition: investigate the target database; do not drop objects or rerun with destructive cleanup.
 
 ## Runtime integration is not included yet
