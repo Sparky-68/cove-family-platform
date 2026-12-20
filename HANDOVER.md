@@ -91,3 +91,14 @@ A source-code review alone is not a penetration test or security certification. 
 ## Session starter prompt
 
 "Continue the COVE family messaging project using this repository as the project record. Read HANDOVER.md first. Do not assume any uncommitted ZIP or prior chat context is available. Confirm the current branch, latest commit and source baseline. Summarise the current state and the single next task before changing code. Preserve the self-hosted Umbrel/Portainer requirement, private repository, family-only access and end-to-end encryption. Do not invent cryptography or claim tests passed without running them. Update HANDOVER.md after material changes."
+
+
+## 2026-12-20 unified candidate update
+
+Three unique ZIP builds were compared. A unified development candidate was assembled using V3 (Matrix/Synapse) as the starting source tree. V1 and V2 are retained unchanged as reference archives inside the candidate ZIP. Their custom cryptographic implementations were not merged into Matrix.
+
+See [COVE-INTEGRATION-REVIEW.md](COVE-INTEGRATION-REVIEW.md) for the comparison, migration plan and security gates.
+
+The candidate remains **staging only and not production-cleared**. Matrix/Synapse is the recommended starting architecture, but the user has not yet explicitly approved it. Do not begin feature migration until that decision is confirmed.
+
+The full candidate ZIP was created locally as `COVE-unified-candidate.zip`. This GitHub branch currently contains the handover and integration review documents only; the ZIP and application source tree have **not** been uploaded to GitHub yet. Add the archive/source through GitHub web upload or a local Git push before treating this repository as the complete source of truth.
