@@ -67,6 +67,8 @@ CREATE TABLE cove_lifecycle.device_lifecycle_events (
         CHECK (length(matrix_user_id) BETWEEN 1 AND 255),
     CONSTRAINT lifecycle_event_device_id_nonempty
         CHECK (length(matrix_device_id) BETWEEN 1 AND 255),
+    CONSTRAINT lifecycle_event_actor_id_length
+        CHECK (actor_id IS NULL OR length(actor_id) BETWEEN 1 AND 128),
     CONSTRAINT lifecycle_event_type_check
         CHECK (event_type IN (
             'device_registered',
@@ -96,7 +98,7 @@ CREATE TABLE cove_lifecycle.device_lifecycle_events (
             AND (
                 NOT (metadata ? 'source')
                 OR COALESCE(
-                    metadata->>'source' IN ('registry_trigger', 'session_gateway', 'operator_console'),
+                    metadata->>'source' IN ('registry_function', 'session_gateway', 'operator_console'),
                     false
                 )
             )
@@ -196,26 +198,135 @@ CREATE TRIGGER lifecycle_events_no_truncate
 BEFORE TRUNCATE ON cove_lifecycle.device_lifecycle_events
 FOR EACH STATEMENT EXECUTE FUNCTION cove_lifecycle.reject_audit_mutation();
 
--- Runtime access is deliberately narrow. No DDL, ownership, DELETE or TRUNCATE.
+-- Registration and revocation are stored procedures so registry changes and
+-- their audit events commit or roll back together.
+CREATE FUNCTION cove_lifecycle.register_device(
+    p_matrix_user_id text,
+    p_matrix_device_id text,
+    p_actor_type text,
+    p_actor_id text,
+    p_request_id uuid
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, cove_lifecycle
+AS $function$
+BEGIN
+    IF p_actor_type NOT IN ('system', 'account_user', 'operator') THEN
+        RAISE EXCEPTION 'invalid lifecycle actor type';
+    END IF;
+
+    INSERT INTO cove_lifecycle.device_registry (matrix_user_id, matrix_device_id)
+    VALUES (p_matrix_user_id, p_matrix_device_id);
+
+    INSERT INTO cove_lifecycle.device_lifecycle_events (
+        matrix_user_id, matrix_device_id, event_type,
+        actor_type, actor_id, request_id, metadata
+    ) VALUES (
+        p_matrix_user_id, p_matrix_device_id, 'device_registered',
+        p_actor_type, p_actor_id, p_request_id,
+        '{"source":"registry_function"}'::jsonb
+    );
+END;
+$function$;
+
+CREATE FUNCTION cove_lifecycle.revoke_device(
+    p_matrix_user_id text,
+    p_matrix_device_id text,
+    p_reason_code text,
+    p_actor_type text,
+    p_actor_id text,
+    p_request_id uuid
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, cove_lifecycle
+AS $function$
+BEGIN
+    IF p_actor_type NOT IN ('system', 'account_user', 'operator') THEN
+        RAISE EXCEPTION 'invalid lifecycle actor type';
+    END IF;
+
+    UPDATE cove_lifecycle.device_registry
+       SET status = 'revoked', revocation_reason = p_reason_code
+     WHERE matrix_user_id = p_matrix_user_id
+       AND matrix_device_id = p_matrix_device_id
+       AND status = 'active';
+
+    IF NOT FOUND THEN
+        RETURN false;
+    END IF;
+
+    INSERT INTO cove_lifecycle.device_lifecycle_events (
+        matrix_user_id, matrix_device_id, event_type,
+        actor_type, actor_id, request_id, reason_code, metadata
+    ) VALUES (
+        p_matrix_user_id, p_matrix_device_id, 'device_revoked',
+        p_actor_type, p_actor_id, p_request_id, p_reason_code,
+        '{"source":"registry_function"}'::jsonb
+    );
+
+    RETURN true;
+END;
+$function$;
+
+-- Other operational events go through this allow-listed append function.
+-- Registry-owned event types cannot be forged through this function.
+CREATE FUNCTION cove_lifecycle.append_device_event(
+    p_matrix_user_id text,
+    p_matrix_device_id text,
+    p_event_type text,
+    p_actor_type text,
+    p_actor_id text,
+    p_request_id uuid,
+    p_reason_code text,
+    p_metadata jsonb
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, cove_lifecycle
+AS $function$
+BEGIN
+    IF p_event_type NOT IN (
+        'login_allowed',
+        'login_denied_revoked',
+        'revocation_requested',
+        'synapse_deletion_confirmed',
+        'synapse_deletion_failed'
+    ) THEN
+        RAISE EXCEPTION 'event type is not available through append_device_event';
+    END IF;
+
+    IF p_actor_type NOT IN ('system', 'account_user', 'operator') THEN
+        RAISE EXCEPTION 'invalid lifecycle actor type';
+    END IF;
+
+    INSERT INTO cove_lifecycle.device_lifecycle_events (
+        matrix_user_id, matrix_device_id, event_type,
+        actor_type, actor_id, request_id, reason_code, metadata
+    ) VALUES (
+        p_matrix_user_id, p_matrix_device_id, p_event_type,
+        p_actor_type, p_actor_id, p_request_id, p_reason_code,
+        COALESCE(p_metadata, '{}'::jsonb)
+    );
+END;
+$function$;
+
+-- Runtime access is deliberately narrow. No direct table writes or DDL.
 REVOKE ALL ON ALL TABLES IN SCHEMA cove_lifecycle FROM PUBLIC;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA cove_lifecycle FROM PUBLIC;
 
 GRANT SELECT ON cove_lifecycle.device_registry TO cove_lifecycle_app;
-GRANT INSERT (matrix_user_id, matrix_device_id)
-    ON cove_lifecycle.device_registry TO cove_lifecycle_app;
-GRANT UPDATE (status, revoked_at, revocation_reason)
-    ON cove_lifecycle.device_registry TO cove_lifecycle_app;
-
 GRANT SELECT ON cove_lifecycle.device_lifecycle_events TO cove_lifecycle_app;
-GRANT INSERT (
-    matrix_user_id,
-    matrix_device_id,
-    event_type,
-    actor_type,
-    actor_id,
-    request_id,
-    reason_code,
-    metadata
-) ON cove_lifecycle.device_lifecycle_events TO cove_lifecycle_app;
+
+GRANT EXECUTE ON FUNCTION cove_lifecycle.register_device(text, text, text, text, uuid)
+    TO cove_lifecycle_app;
+GRANT EXECUTE ON FUNCTION cove_lifecycle.revoke_device(text, text, text, text, text, uuid)
+    TO cove_lifecycle_app;
+GRANT EXECUTE ON FUNCTION cove_lifecycle.append_device_event(text, text, text, text, text, uuid, text, jsonb)
+    TO cove_lifecycle_app;
 
 COMMIT;
