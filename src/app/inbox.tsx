@@ -176,20 +176,33 @@ export default function Inbox({ live }: { live: boolean }) {
     }
   }
   async function logout() {
+    // Stop the Matrix client before attempting server-side logout. Keep the
+    // account lock until the logout request has completed so another tab
+    // cannot initialise the same IndexedDB crypto store during teardown.
     session?.client.stopClient();
-    session?.release();
+    let revoked = false;
     try {
       const r = await fetch("/api/session", {
         method: "DELETE",
         headers: { "X-Cove-Device": session?.device || "" },
       });
-      if (!(await r.json()).revoked) throw Error();
+      if (!r.ok) throw new Error("Logout request failed");
+      const result: { revoked?: boolean } = await r.json();
+      revoked = result.revoked === true;
+      if (!revoked) {
+        alert(
+          "Server logout could not be confirmed. The Matrix session may remain valid; remove this device from another verified client.",
+        );
+      }
     } catch {
       alert(
-        "Could not confirm revocation. Remove this device from another client.",
+        "Server logout could not be confirmed. The Matrix session may remain valid; remove this device from another verified client.",
       );
+    } finally {
+      // Release only after the server request has resolved, including errors.
+      session?.release();
     }
-    location.reload();
+    if (revoked) location.reload();
   }
   function mutate(fn: (messages: Message[]) => Message[]) {
     setChats((cs) =>
