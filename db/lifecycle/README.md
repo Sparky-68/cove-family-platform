@@ -35,7 +35,7 @@ REVOKE ALL ON DATABASE cove_lifecycle FROM PUBLIC;
 GRANT CONNECT ON DATABASE cove_lifecycle TO cove_lifecycle_app;
 ```
 
-Set the app role's password out-of-band using the approved secret-management process (for example, an interactive `psql \\password cove_lifecycle_app` session). Never use a literal password in SQL or commit it. If using a migration login, grant it membership in the owner role using your approved database administration process. Restrict network access so only the COVE server can reach this database; do not publish PostgreSQL externally.
+Set the app role's password out-of-band using the approved secret-management process (for example, connect interactively with `psql`, then enter `\\password cove_lifecycle_app` at the psql prompt). Never use a literal password in SQL or commit it. If using a migration login, grant it membership in the owner role using your approved database administration process. Restrict network access so only the COVE server can reach this database; do not publish PostgreSQL externally.
 
 ## Migration
 
