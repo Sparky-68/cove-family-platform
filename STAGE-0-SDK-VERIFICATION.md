@@ -73,3 +73,77 @@ Run these steps in a trusted local checkout of this exact branch:
 The exact dependency pin is committed. Stage 0 is **not complete** because npm installation, installed declaration inspection, the compile-only API test, and project validation commands could not be executed in this environment.
 
 **STOP: no Stage 1 work is authorised or performed.**
+
+## Local verification addendum — 20 December 2026
+
+The following checks were subsequently completed on a local Mac checkout of this feature branch.
+
+### Environment and dependencies
+
+- `npm ci`: completed successfully.
+- `matrix-js-sdk`: 45.4.0.
+- `@matrix-org/matrix-sdk-crypto-wasm`: 19.3.1.
+- npm reported 4 moderate vulnerabilities.
+- Four package install scripts were not approved. No script approval was granted.
+
+### Installed declarations inspected
+
+Inspected the installed declarations for:
+
+- `client.d.ts`
+- `crypto-api/index.d.ts`
+- `crypto-api/keybackup.d.ts`
+- `crypto-api/verification.d.ts`
+- `matrix.d.ts`
+
+Confirmed the public `MatrixClient.getCrypto()` access point and inspected the recovery, secret storage, backup and verification signatures.
+
+Important findings:
+
+- `initRustCrypto()` supports IndexedDB and optional storage encryption parameters.
+- Secret storage uses an application-provided `getSecretStorageKey` callback.
+- Cross-signing and secret-storage setup have explicit reset options.
+- Backup restoration returns total and imported key counts.
+- SAS and QR verification use separate methods.
+- QR generation can return undefined when prerequisites are unavailable.
+
+### Compile-only test
+
+Added:
+
+`tests/matrix-sdk-stage0.types.ts`
+
+The test checks the presence of selected recovery methods and references selected SDK result types.
+
+`npm run typecheck`: PASS.
+
+This is a partial API compatibility check. It does not yet validate every callback signature, options object, verification interface or recovery lifecycle requirement.
+
+### Project validation
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run lint` | FAIL — 1 JSX apostrophe error in `src/app/inbox.tsx`, 3 image warnings |
+| `npm run build` | BLOCKED — `DATABASE_URL` missing during `/api/health` page-data collection |
+
+The build compiled successfully and its TypeScript phase completed before the configuration error.
+
+### Working tree and safety
+
+- Only untracked file: `tests/matrix-sdk-stage0.types.ts`.
+- `package.json` and `package-lock.json` unchanged by local verification.
+- No application source changes.
+- No live crypto operations.
+- No database or deployment changes.
+- No changes to `main`.
+
+### Outstanding Stage 0 work
+
+1. Expand the compile-only test to cover all required public API signatures and callback types.
+2. Review the four moderate npm audit findings.
+3. Resolve or separately document the existing lint error.
+4. Determine a safe, non-production configuration for build validation.
+5. Re-run checks and record the final results.
+
+**Status: PARTIALLY VERIFIED — Stage 0 remains open. Stage 1 is not authorised.**
