@@ -24,6 +24,7 @@ import {
 import { Devices } from "./devices";
 import { sample, portraits } from "./sample";
 import { Chat, Message, login, send, time, create } from "./messenger";
+import { inspectEncryptionRecoveryStatus } from "./recovery-status";
 function Brand() {
   return (
     <div className="brand">
@@ -57,6 +58,66 @@ function Avatar({
       )}
       {online && <i />}
     </span>
+  );
+}
+
+function EncryptionRecoveryStatus({
+  client,
+  userId,
+  deviceId,
+}: {
+  client: NonNullable<Awaited<ReturnType<typeof login>>>["client"];
+  userId: string;
+  deviceId: string;
+}) {
+  const [result, setResult] = useState<Awaited<ReturnType<typeof inspectEncryptionRecoveryStatus>>>();
+  const [checking, setChecking] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function check() {
+    const crypto = client.getCrypto();
+    if (!crypto) {
+      setFailed(true);
+      return;
+    }
+    setChecking(true);
+    setFailed(false);
+    try {
+      setResult(await inspectEncryptionRecoveryStatus(crypto, userId, deviceId));
+    } catch {
+      setFailed(true);
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <section aria-label="Encryption recovery status">
+      <p>
+        This check only reads Matrix SDK status. It cannot prove this browser still
+        has its original crypto store or that every past message can be restored.
+      </p>
+      <button className="option" onClick={check} disabled={checking}>
+        {checking ? "Checking…" : "Check recovery status"}
+      </button>
+      {failed && <p role="status">Status could not be checked. No recovery changes were made.</p>}
+      {result && (
+        <div role="status">
+          <p>Device verification: {result.deviceVerified === null ? "Unknown" : result.deviceVerified ? "Verified" : "Not verified"}</p>
+          <p>Cross-signing public keys: {result.crossSigning.publicKeysAvailable ? "Available" : "Unavailable"}</p>
+          <p>Cross-signing private keys in Secret Storage: {result.crossSigning.privateKeysInSecretStorage ? "Present" : "Not confirmed"}</p>
+          <p>Secret Storage status: {result.secretStorageReady ? "Ready" : "Incomplete"}</p>
+          <p>
+            Room-key backup: {result.backup.kind === "missing" ? "Not found" : result.backup.trusted ? "Trusted" : "Untrusted"}
+            {result.backup.kind === "present" && `; local backup-key match: ${result.backup.matchesLocalKey ? "confirmed" : "not confirmed"}`}
+          </p>
+          {result.backup.kind === "present" && !result.backup.matchesLocalKey && (
+            <p>Do not reset or replace this backup. Recovery needs review.</p>
+          )}
+        </div>
+      )}
+      <p>For missing or untrusted keys, stop and use a verified recovery process. COVE does not currently provide one.</p>
+    </section>
   );
 }
 const emojis = [
@@ -774,6 +835,12 @@ export default function Inbox({ live }: { live: boolean }) {
                     Privacy & devices
                     <ChevronRight />
                   </button>
+                  {live && session && (
+                    <button className="option" onClick={() => show("Encryption recovery")}>
+                      Encryption recovery status
+                      <ChevronRight />
+                    </button>
+                  )}
                   <button
                     className="option"
                     onClick={() => (live ? logout() : location.reload())}
@@ -782,6 +849,13 @@ export default function Inbox({ live }: { live: boolean }) {
                     <LogOut />
                   </button>
                 </>
+              )}
+              {panel === "Encryption recovery" && session && (
+                <EncryptionRecoveryStatus
+                  client={session.client}
+                  userId={session.user}
+                  deviceId={session.device}
+                />
               )}
               {panel === "New message" && (
                 <form onSubmit={start}>
