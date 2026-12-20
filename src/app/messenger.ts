@@ -29,15 +29,23 @@ export async function login(
   const sdk = await import("matrix-js-sdk");
   // Acquire before issuing login: each Matrix login can create a new device,
   // so the lock must be account-scoped rather than based on the returned ID.
+  const account = user.toLowerCase();
   const releaseDeviceLock = await acquireDeviceLock(
-    `cove-matrix-crypto:${location.origin}:${user.toLowerCase()}`,
+    `cove-matrix-crypto:${location.origin}:${account}`,
   );
+  let deviceId: string;
+  try {
+    deviceId = getStableDeviceId(account);
+  } catch {
+    releaseDeviceLock();
+    throw new Error("Browser storage is unavailable. COVE cannot safely identify this device.");
+  }
   let r: Response;
   try {
     r = await fetch("/api/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user, password }),
+      body: JSON.stringify({ user, password, deviceId }),
     });
     if (!r.ok) {
       throw Error(
@@ -50,9 +58,21 @@ export async function login(
     releaseDeviceLock();
     throw error;
   }
-  const { user_id, device_id } = await r.json();
+  let response: { user_id?: string; device_id?: string };
+  try {
+    response = await r.json();
+    if (typeof response.user_id !== "string" || response.device_id !== deviceId) {
+      throw new Error("Unexpected Matrix device identity");
+    }
+  } catch {
+    releaseDeviceLock();
+    throw new Error("Unable to confirm this browser's Matrix device identity.");
+  }
+  const { user_id, device_id } = response as { user_id: string; device_id: string };
   // Hold the account lock for the complete crypto client lifetime.
-  const c = sdk.createClient({
+  let c: MatrixClient;
+  try {
+    c = sdk.createClient({
     fetchFn: (input, init) =>
       fetch(input, {
         ...init,
@@ -63,7 +83,12 @@ export async function login(
     accessToken: "cookie-session",
     userId: user_id,
     deviceId: device_id,
-  });
+    });
+  } catch {
+    releaseDeviceLock();
+    await fetch("/api/session", { method: "DELETE", headers: { "X-Cove-Device": device_id } });
+    throw new Error("Unable to create the encrypted session.");
+  }
   try {
     // In browsers, matrix-js-sdk defaults to its persistent IndexedDB Rust crypto store.
     // Do not disable it: doing so makes this device crypto state ephemeral.
@@ -171,6 +196,24 @@ export async function create(c: MatrixClient, name: string, people: string[]) {
       ],
     })
   ).room_id;
+}
+
+/**
+ * The Matrix device ID is an opaque, non-secret identifier. It is stored in
+ * localStorage only; passwords, access tokens and encryption keys never are.
+ * Keep it per account so one browser profile can safely hold multiple users.
+ */
+function getStableDeviceId(account: string): string {
+  const key = `cove.matrix.device.v1:${account}`;
+  const existing = localStorage.getItem(key);
+  if (existing) {
+    if (!/^COVE_[A-F0-9]{32}$/.test(existing)) throw new Error("Invalid stored device identifier.");
+    return existing;
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const id = `COVE_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+  localStorage.setItem(key, id);
+  return id;
 }
 
 function deviceHeaders(init: HeadersInit | undefined, id: string) {
