@@ -251,6 +251,7 @@ A first isolated PostgreSQL migration has been added under `db/lifecycle/migrati
 - Registry trigger: new rows must begin active; account/device identity and registration timestamp cannot be changed; revoked records cannot be changed or deleted; revocation requires a controlled reason.
 - Audit triggers: UPDATE, DELETE and TRUNCATE are rejected.
 - Runtime role has SELECT only on the two tables and EXECUTE on `register_device` and the constrained operational-event append function. It has no direct table-write, DDL, DELETE or TRUNCATE privileges.
+- Default privileges for future tables, sequences and functions created by the migration owner revoke PUBLIC access; later migrations must grant only explicitly reviewed privileges.
 - `register_device` creates the registry row and registration audit event in one transaction, and derives the actor identity from the canonical Matrix user ID. The general web role cannot forge operator actors or Synapse-deletion outcome events through the login-event procedure.
 - The general web role cannot execute `revoke_device`; that grant is withheld until a separate operator-authenticated revocation service is designed. The function is present but not callable by the web role.
 
