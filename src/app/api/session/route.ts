@@ -33,9 +33,31 @@ export async function POST(req: NextRequest) {
     });
     if (!r.ok) return error(r.status === 429 ? 429 : 401);
     const { user_id, device_id, access_token } = await r.json();
-    // Synapse must honour the requested ID. Never silently continue with a
-    // different device because its IndexedDB crypto store would not match.
-    if (device_id !== deviceId) return error(502);
+
+    // Never discard a token for a session Synapse created under an unexpected
+    // identity. Best-effort revoke it before returning a gateway error.
+    if (
+      typeof user_id !== "string" ||
+      typeof device_id !== "string" ||
+      typeof access_token !== "string" ||
+      !access_token ||
+      device_id !== deviceId
+    ) {
+      if (typeof access_token === "string" && access_token) {
+        try {
+          await fetch(`${server}/_matrix/client/v3/logout`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${access_token}` },
+            signal: AbortSignal.timeout(8000),
+            redirect: "error",
+          });
+        } catch {
+          // Do not expose or log the upstream credential.
+        }
+      }
+      return error(502);
+    }
+
     const res = NextResponse.json(
       { user_id, device_id },
       { headers: { "Cache-Control": "no-store" } },
