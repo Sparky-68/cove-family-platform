@@ -425,3 +425,25 @@ No tests were run in this planning phase.
 - Device management: https://spec.matrix.org/v1.18/client-server-api/#devices
 
 **Approval gate:** documentation only. No application code, dependency, configuration, database, migration, secret or deployment has been changed. Do not implement until the open decisions and storage-continuity blocker are approved.
+
+## Current authorised implementation progress — 20 December 2026
+
+The project owner has authorised continuing the six scoped security tasks on this feature branch, subject to the existing safety restrictions: no merge to main, no production deployment or live database changes, no destructive crypto operations, no replacement of existing keys, no weakening of verification, and no speculative dependency changes.
+
+### Completed in this batch
+
+- Corrected logout sequencing in `src/app/inbox.tsx`: stop the Matrix client, await the server logout request, then release the account-scoped browser lock in `finally`.
+- Warn the user when server-side logout/revocation cannot be confirmed, then return to sign-in.
+- Local ESLint passed with zero errors and three image-optimisation warnings.
+- Production build passed with a deliberately unreachable local DATABASE_URL; no database was contacted.
+- Chromium Web Locks regression test had previously passed locally on macOS/Brave.
+
+### Still open
+
+- No supported read-only pre-init SDK check proves that Rust crypto IndexedDB contains the expected identity.
+- Missing local device ID remains ambiguous between first enrolment and lost browser storage. Do not silently create a replacement for an existing account.
+- Logout runtime behaviour against Synapse and simultaneous tabs is not tested.
+- Lifecycle database/migrations/enforcement, cross-signing, SSSS, encrypted room-key backup/recovery and SAS/QR verification remain unimplemented.
+- Browser restart, IndexedDB persistence, Safari/iOS and real disposable Synapse integration remain untested.
+
+This update records the current work status; it does not authorise destructive recovery, production deployment, live database changes or weakening any security gate.
