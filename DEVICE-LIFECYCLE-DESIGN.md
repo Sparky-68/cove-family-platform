@@ -11,7 +11,8 @@ Proposed roles:
 | Role | Purpose | Permissions |
 |---|---|---|
 | cove_lifecycle_owner | Schema/object owner; migration-only | DDL and ownership; no runtime login |
-| cove_lifecycle_app | Web runtime | CONNECT to the lifecycle database only (verified against effective PostgreSQL grants), schema USAGE, SELECT and EXECUTE on narrowly scoped stored procedures; no direct table writes, DDL, ownership or role membership |
+| cove_lifecycle_app | Web runtime | CONNECT to the lifecycle database only (verified against effective PostgreSQL grants), schema USAGE, SELECT and EXECUTE on login-event/registration procedures; no direct table writes, DDL, ownership or role membership |
+| cove_lifecycle_revoker | Revocation capability group | NOLOGIN; EXECUTE only on the revocation procedure; no member until operator authentication is designed |
 | cove_lifecycle_auditor (optional) | Audit review | SELECT only on approved audit views/tables |
 
 PostgreSQL roles are cluster-wide. Revoke PUBLIC database/schema/table defaults, restrict CONNECT, explicitly grant privileges, and verify there are no inherited memberships or PUBLIC grants. The app role must not own tables and must not have SUPERUSER, CREATEDB, CREATEROLE, replication privileges or membership in the owner role. The migration owner credential is never mounted into the web container.
@@ -98,7 +99,7 @@ Enrollment requires explicit user intent, a one-use challenge bound to the canon
 
 ## 4. Administrative revocation
 
-No operator identity provider or admin role currently exists. Select and implement that authority before exposing an admin endpoint.
+No operator identity provider or admin role currently exists. A NOLOGIN database group role (`cove_lifecycle_revoker`) now holds the revocation-procedure grant, but no login role is a member. This deliberately separates the capability from the general web runtime without pretending that a database role proves a human operator's identity. Select and implement that authority before exposing an admin endpoint.
 
 Require authenticated operator identity, explicit permission check, recent re-authentication for high-impact actions, CSRF token and strict Origin/Host validation, HTTPS, rate limits and an audit event. Never rely on a hidden URL or shared query parameter.
 
@@ -253,7 +254,7 @@ A first isolated PostgreSQL migration has been added under `db/lifecycle/migrati
 - Runtime role has SELECT only on the two tables and EXECUTE on `register_device` and the constrained operational-event append function. It has no direct table-write, DDL, DELETE or TRUNCATE privileges.
 - Default privileges for future tables, sequences and functions created by the migration owner revoke PUBLIC access; later migrations must grant only explicitly reviewed privileges.
 - `register_device` creates the registry row and registration audit event in one transaction, and derives the actor identity from the canonical Matrix user ID. The general web role cannot forge operator actors or Synapse-deletion outcome events through the login-event procedure.
-- The general web role cannot execute `revoke_device`; that grant is withheld until a separate operator-authenticated revocation service is designed. The function is present but not callable by the web role.
+- The general web role cannot execute `revoke_device`; its grant belongs to the separate `cove_lifecycle_revoker` NOLOGIN group role. No login role is a member. A future isolated revocation service may receive membership only after operator authentication, recent re-authentication, CSRF and audit controls are designed and reviewed.
 
 The schema uses a composite primary key for (Matrix user ID, Matrix device ID). Device IDs are treated as opaque and case-sensitive; no global uniqueness assumption is made across different Matrix users.
 
