@@ -35,6 +35,19 @@ REVOKE ALL ON DATABASE cove_lifecycle FROM PUBLIC;
 GRANT CONNECT ON DATABASE cove_lifecycle TO cove_lifecycle_app;
 ```
 
+**Important:** PostgreSQL's default `PUBLIC CONNECT` grant can allow the app role to connect to other databases on the same cluster. Do not globally revoke existing grants as part of this change. Before using a shared cluster, inspect effective access:
+
+```sql
+SELECT datname,
+       has_database_privilege('cove_lifecycle_app', datname, 'CONNECT') AS app_can_connect
+FROM pg_database
+WHERE datallowconn
+  AND datname <> 'cove_lifecycle'
+ORDER BY datname;
+```
+
+If any existing database is accessible, stop. Have an administrator assess the impact of changing that database's PUBLIC grants and explicitly grant CONNECT to its required roles, or use a separate PostgreSQL instance/cluster for lifecycle data. A separate database name alone does not prove database-level isolation.
+
 Set the app role's password out-of-band using the approved secret-management process (for example, connect interactively with `psql`, then enter `\password cove_lifecycle_app` at the psql prompt). Never use a literal password in SQL or commit it. If using a migration login, grant it membership in the owner role using your approved database administration process. Restrict network access so only the COVE server can reach this database; do not publish PostgreSQL externally.
 
 ## Migration
@@ -43,7 +56,7 @@ The initial schema is `migrations/0001_device_lifecycle.sql`. It expects the two
 
 Before any real deployment:
 
-1. Create a disposable PostgreSQL instance/database with the intended PostgreSQL major version.
+1. Use PostgreSQL 13 or later (for the core `gen_random_uuid()` function); create a disposable instance/database with the intended deployment major version.
 2. Apply the migration there with `psql -v ON_ERROR_STOP=1 -d cove_lifecycle -f db/lifecycle/migrations/0001_device_lifecycle.sql`.
 3. Inspect schema ownership, table grants, function grants, trigger definitions and role memberships.
 4. Connect as `cove_lifecycle_app`; prove SELECT and the approved stored procedures work, direct table writes, registry mutation, audit mutation and DDL fail, and the revocation procedure is not executable by the general web role.
