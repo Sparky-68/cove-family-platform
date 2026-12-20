@@ -99,9 +99,11 @@ Enrollment requires explicit user intent, a one-use challenge bound to the canon
 
 ## 4. Administrative revocation
 
-No operator identity provider or admin role currently exists. A NOLOGIN database group role (`cove_lifecycle_revoker`) now holds the revocation-procedure grant, but no login role is a member. This deliberately separates the capability from the general web runtime without pretending that a database role proves a human operator's identity. Select and implement that authority before exposing an admin endpoint.
+No operator identity provider or admin role currently exists. A NOLOGIN database group role (`cove_lifecycle_revoker`) holds the revocation-procedure grant, but no login role is a member. This deliberately separates the capability from the general web runtime without pretending that a database role proves a human operator's identity.
 
-Require authenticated operator identity, explicit permission check, recent re-authentication for high-impact actions, CSRF token and strict Origin/Host validation, HTTPS, rate limits and an audit event. Never rely on a hidden URL or shared query parameter.
+**Interim decision: do not build a browser-based admin endpoint.** The safest first operator workflow is an explicitly invoked, host-local administrative command, protected by the Umbrel host's existing administrator access. It must run as a separate one-shot process, not inside the public web request handler, and receive its database/Synapse credentials only through protected secret files or an equivalent secret manager. Do not put credentials in Portainer stack text, Git, command-line arguments or logs. This is a proposed direction only; no CLI or operator credential has been created.
+
+If a browser admin console is considered later, select an identity provider and require all of the following before implementation: authenticated operator identity, explicit role/permission check, recent re-authentication, CSRF token and strict Origin/Host validation, HTTPS, rate limits and an audit event. If Cloudflare Access is used, the application must independently validate the Access assertion and ensure the origin cannot be reached around the Access policy. Never rely on a hidden URL, an unverified identity header or a shared query parameter.
 
 ### Recommended two-stage operation
 
