@@ -32,7 +32,7 @@ export function Devices({
       set(list);
       show(
         list.length
-          ? "Local verification expires with this session. Unverified devices may still receive messages."
+          ? "Fingerprint checks create local device trust on this browser. This is not interactive SAS verification or cross-signing."
           : "No other devices found.",
       );
     } catch {
@@ -74,7 +74,7 @@ export function Devices({
             <span>Verified</span>
           ) : (
             <button className="primary" onClick={() => verify(d)}>
-              Verify fingerprint
+              Confirm fingerprint
             </button>
           )}
         </div>
