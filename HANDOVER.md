@@ -1,0 +1,93 @@
+# COVE Development Handover
+
+Last updated: 2026-12-20
+
+## Project purpose
+
+Build a private, family-only messaging platform that the owner can self-host on their own Umbrel infrastructure and administer through Portainer.
+
+Core requirements:
+- Family-only messaging and onboarding.
+- End-to-end encryption using established, independently reviewed cryptographic implementations.
+- No dependency on a third-party messaging server or hosted database.
+- iPhone support with reliable Apple Push Notification service (APNs) delivery.
+- Web access for family members without requiring everyone to install a VPN.
+- Owner-controlled deployment, database, backups and recovery.
+- Clear, reproducible Docker/Portainer deployment.
+
+## Repository status
+
+This GitHub repository is private and is the intended permanent project home.
+
+**Important:** The application source has not yet been imported into this repository. The repository currently contains only the starter README. Do not assume the code in this repository is the latest application.
+
+## Development history and reviewed variants
+
+Three distinct implementations have been discussed/reviewed. Do not merge their assumptions:
+
+1. **Original COVE bespoke implementation** — used libsodium primitives, custom pairwise/group messaging and a custom backend. Review identified plaintext private-key persistence in browser storage, login/session cookie defects, unsafe group decryption fallback and ratchet/recovery weaknesses.
+2. **Matrix-based implementation** — moved to Matrix Synapse, PostgreSQL and Matrix Olm/Megolm. This is the more established protocol ecosystem, but the reviewed archive still had release blockers and incomplete native iOS/APNs integration. Matrix is a candidate architecture, not yet a final decision.
+3. **Muse implementation** — a separate Next.js/PostgreSQL application using libsodium primitives, a custom pairwise chain and custom sender-key group encryption. Review identified that its pairwise design is not a full Double Ratchet, multi-device replay sequencing may collide, group membership changes do not reliably rotate keys, the Swift iOS app is incomplete, and tests do not validate full application workflows. Do not treat it as production-ready.
+
+The latest uploaded archive reviewed was named `private-family-messaging-platform (1).zip` (Muse variant). It has not been imported into this repository.
+
+## Current architecture decision
+
+**No final architecture has been approved.**
+
+Preferred direction for investigation: use a mature, established messaging protocol and maintained clients rather than maintaining a bespoke cryptographic protocol. Matrix is a candidate, but must be assessed against the requirements for self-hosting, native iOS, APNs, metadata, account/device management and operational complexity.
+
+Do not start another rewrite until a short architecture decision record compares the viable options and the user approves one.
+
+## Release blockers / acceptance gates
+
+Before any family production use:
+
+- Reproducible clean build and deployment.
+- Authentication, session expiry, logout and revocation tested.
+- Server-side authorisation and strict family/conversation isolation.
+- Cryptographic protocol and client implementations independently reviewed; no home-grown protocol presented as equivalent to Signal/Matrix security.
+- Device verification and new-device trust behaviour enforced, not merely displayed.
+- Group membership additions/removals trigger correct key changes.
+- Multi-device delivery, ordering, replay protection and recovery tested end-to-end.
+- Private keys protected using appropriate platform secure storage; no plaintext private keys in browser localStorage/sessionStorage.
+- Native iOS app actually builds and runs; Keychain and APNs tested on physical devices.
+- Push payloads contain no message plaintext or sensitive content.
+- Backups encrypted, scheduled, retained and successfully restored.
+- Database not exposed publicly; secrets not committed to Git.
+- Dependency/security audit and documented residual risks.
+
+A source-code review alone is not a penetration test or security certification. Never claim a control is implemented or tested without evidence.
+
+## Infrastructure constraints
+
+- Primary host: Umbrel.
+- Deployment preference: Portainer / Docker Compose.
+- Database should remain on a private internal Docker network.
+- Remote access preference: owner's tunnel; do not require every family member to run Tailscale or another VPN.
+- No TrueNAS or UDM Pro in the current setup.
+- APNs is an unavoidable Apple service dependency for native iOS push notifications; this does not require Apple to receive message contents.
+
+## Working rules for future sessions
+
+1. Start by reading this file and the repository state.
+2. Identify the exact source version/commit being reviewed.
+3. Never assume a ZIP discussed in a previous session is available unless it is attached or imported into the repository.
+4. Keep a concise change log and update this handover after material decisions.
+5. Prefer small, reviewable commits and branches; do not overwrite a known-good baseline.
+6. Never commit credentials, private keys, production databases, APNs keys or real family message data.
+7. Keep the repository private.
+8. Separate verified findings from assumptions and recommendations.
+9. Do not deploy to the live family environment until the release gates above pass.
+
+## Immediate next steps
+
+1. Decide which implementation is the intended baseline; no source has yet been imported.
+2. Create an architecture decision record comparing Matrix with a maintained Matrix client versus other established self-hosted E2EE options.
+3. Import the selected baseline into a dedicated branch.
+4. Run a reproducible build and automated tests.
+5. Address release blockers in priority order and maintain evidence.
+
+## Session starter prompt
+
+"Continue the COVE family messaging project using this repository as the project record. Read HANDOVER.md first. Do not assume any uncommitted ZIP or prior chat context is available. Confirm the current branch, latest commit and source baseline. Summarise the current state and the single next task before changing code. Preserve the self-hosted Umbrel/Portainer requirement, private repository, family-only access and end-to-end encryption. Do not invent cryptography or claim tests passed without running them. Update HANDOVER.md after material changes."
