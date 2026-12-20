@@ -78,7 +78,7 @@ BEGIN
     -- Revocation is deliberately unavailable to the general web runtime.
     BEGIN
         PERFORM cove_lifecycle.revoke_device(
-            v_user, v_device, 'lost_device', 'operator', 'test-operator', gen_random_uuid()
+            v_user, v_device, 'lost_device', 'test-operator', gen_random_uuid()
         );
         RAISE EXCEPTION 'TEST_EXPECTED_DENIAL_NOT_RAISED' USING ERRCODE = 'ZX001';
     EXCEPTION WHEN insufficient_privilege THEN
