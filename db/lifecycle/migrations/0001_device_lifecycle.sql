@@ -324,8 +324,10 @@ GRANT SELECT ON cove_lifecycle.device_lifecycle_events TO cove_lifecycle_app;
 
 GRANT EXECUTE ON FUNCTION cove_lifecycle.register_device(text, text, text, text, uuid)
     TO cove_lifecycle_app;
-GRANT EXECUTE ON FUNCTION cove_lifecycle.revoke_device(text, text, text, text, text, uuid)
-    TO cove_lifecycle_app;
+-- Intentionally do not grant revoke_device to the general web runtime.
+-- Add a separate, narrowly authenticated revocation service role only after
+-- operator identity, authorization, recent re-authentication and CSRF controls
+-- have been implemented and reviewed.
 GRANT EXECUTE ON FUNCTION cove_lifecycle.append_device_event(text, text, text, text, text, uuid, text, jsonb)
     TO cove_lifecycle_app;
 
