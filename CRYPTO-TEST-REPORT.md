@@ -124,3 +124,38 @@ Before implementation resumes, provide/approve:
 4. An explicit user-approved new-device/recovery process.
 
 Only then add the registry and fail-closed UI, followed by real Chromium + disposable Synapse tests using the unmodified Rust crypto implementation.
+
+
+## Device-lifecycle database architecture review — 2026-12-20
+
+**Decision: architecture documented; implementation explicitly not approved yet.**
+
+The separate-database proposal is in [DEVICE-LIFECYCLE-DESIGN.md](DEVICE-LIFECYCLE-DESIGN.md). It uses the existing PostgreSQL server but proposes a dedicated `cove_lifecycle` database, a migration-only owner role and a separate least-privilege runtime role. The existing health account receives no lifecycle grants. The existing deployment, database contents, runtime secrets and Compose configuration were not changed.
+
+### Design conclusions
+
+- Registry identity is the canonical Matrix user ID plus canonical Matrix device ID, with immutable account binding and unique constraints.
+- Revocation is terminal. A separate append-only event table preserves registration, revocation requests/results, failures and denied reuse. Runtime cannot update/delete audit events.
+- Browser-supplied device ID is lookup input only. Unknown IDs are denied on ordinary login and can be enrolled only through explicit user action using a server-issued Synapse device ID.
+- To reject revoked IDs before Synapse login, the first implementation should accept canonical Matrix user IDs only. Aliases and third-party identifiers require a separate safe resolution flow.
+- Registration/login/revocation require serialized operations, uniqueness constraints, fencing/version checks and a final active-state check before issuing a COVE session.
+- Revocation commits the COVE tombstone first. Synapse device deletion is a second, independently reported operation. Synapse failure does not undo COVE denial; the UI must report upstream deletion as pending/failed until confirmed.
+- A real operator authentication/authorization mechanism is not currently present and is a prerequisite. Admin routes require re-authentication, CSRF and strict Origin/Host checks.
+- New secret configuration, migration-only credentials, bootstrap and existing-volume DBA procedures, backup/restore reconciliation and rollback are documented as future deployment work only.
+
+### Critical limitations and unresolved decisions
+
+1. The lifecycle database does not prove that browser Rust crypto IndexedDB is intact and does not restore encryption keys or encrypted history.
+2. matrix-js-sdk 45.4.0 still exposes no supported read-only preflight for the Rust crypto store. Existing-device login therefore cannot yet meet the proposed crypto-continuity gate.
+3. Confirm whether Synapse device IDs are globally unique before selecting the global uniqueness constraint.
+4. Select and test the exact Synapse admin device-deletion endpoint and credential scope.
+5. Select operator authentication, backup retention and an independent forward-only revocation reconciliation source.
+6. Approve canonical-Matrix-ID-only login or commission a safe account-resolution design.
+
+### Phase 1 review scope / changes
+
+Created `DEVICE-LIFECYCLE-DESIGN.md`; updated this report and `SECURITY.md`. Documentation only. No application code, schema, migration, environment template, Compose/setup/init/backup/restore script, secret or running deployment was changed. Main remains untouched. No native iOS or cross-signing work was started.
+
+### Validation
+
+No migrations or deployment operations were executed. No application tests were run as part of this architecture-only phase. All previous test results and NOT RUN statuses above remain unchanged. The design is not a security certification and is not approval to deploy.
