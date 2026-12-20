@@ -177,6 +177,7 @@ export default function Inbox({ live }: { live: boolean }) {
   }
   async function logout() {
     session?.client.stopClient();
+    session?.release();
     try {
       const r = await fetch("/api/session", {
         method: "DELETE",
