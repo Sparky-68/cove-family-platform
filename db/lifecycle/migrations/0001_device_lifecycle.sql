@@ -102,6 +102,15 @@ BEGIN
         RAISE EXCEPTION 'device registry rows cannot be deleted';
     END IF;
 
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.status <> 'active'
+           OR NEW.revoked_at IS NOT NULL
+           OR NEW.revocation_reason IS NOT NULL THEN
+            RAISE EXCEPTION 'new device registrations must start active and unrevoked';
+        END IF;
+        RETURN NEW;
+    END IF;
+
     IF NEW.matrix_user_id IS DISTINCT FROM OLD.matrix_user_id
        OR NEW.matrix_device_id IS DISTINCT FROM OLD.matrix_device_id
        OR NEW.registered_at IS DISTINCT FROM OLD.registered_at THEN
@@ -133,7 +142,7 @@ END;
 $function$;
 
 CREATE TRIGGER device_registry_transition_guard
-BEFORE UPDATE OR DELETE ON cove_lifecycle.device_registry
+BEFORE INSERT OR UPDATE OR DELETE ON cove_lifecycle.device_registry
 FOR EACH ROW EXECUTE FUNCTION cove_lifecycle.enforce_device_registry_transition();
 
 -- The audit stream is append-only for runtime roles, including TRUNCATE.
@@ -159,10 +168,22 @@ FOR EACH STATEMENT EXECUTE FUNCTION cove_lifecycle.reject_audit_mutation();
 REVOKE ALL ON ALL TABLES IN SCHEMA cove_lifecycle FROM PUBLIC;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA cove_lifecycle FROM PUBLIC;
 
-GRANT SELECT, INSERT ON cove_lifecycle.device_registry TO cove_lifecycle_app;
+GRANT SELECT ON cove_lifecycle.device_registry TO cove_lifecycle_app;
+GRANT INSERT (matrix_user_id, matrix_device_id)
+    ON cove_lifecycle.device_registry TO cove_lifecycle_app;
 GRANT UPDATE (status, revoked_at, revocation_reason)
     ON cove_lifecycle.device_registry TO cove_lifecycle_app;
-GRANT SELECT, INSERT ON cove_lifecycle.device_lifecycle_events
-    TO cove_lifecycle_app;
+
+GRANT SELECT ON cove_lifecycle.device_lifecycle_events TO cove_lifecycle_app;
+GRANT INSERT (
+    matrix_user_id,
+    matrix_device_id,
+    event_type,
+    actor_type,
+    actor_id,
+    request_id,
+    reason_code,
+    metadata
+) ON cove_lifecycle.device_lifecycle_events TO cove_lifecycle_app;
 
 COMMIT;
