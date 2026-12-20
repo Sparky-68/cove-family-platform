@@ -73,3 +73,16 @@ The cove_lifecycle database remains a policy registry only. It must never store 
 **SDK pin caveat:** package.json declares matrix-js-sdk ^45.4.0 and the inspected branch has no lockfile. Exact resolved code is therefore not pinned. Pin and verify actual 45.4.0 declarations/source before implementation. The design and API inventory are in [MATRIX-RECOVERY-ARCHITECTURE.md](MATRIX-RECOVERY-ARCHITECTURE.md).
 
 No recovery feature, native iOS work, dependency change, migration or deployment change has been made. All recovery workflows remain unimplemented and untested.
+
+
+## Recovery implementation planning — exact dependency and API status
+
+The current feature branch includes package-lock.json (lockfileVersion 3), which resolves matrix-js-sdk 45.4.0 and @matrix-org/matrix-sdk-crypto-wasm 19.3.1. package.json still uses the range ^45.4.0; pin the manifest to 45.4.0 in a later approved implementation change. The earlier statement that no lockfile existed was incorrect.
+
+The proposed recovery APIs include CryptoApi.bootstrapCrossSigning, bootstrapSecretStorage, createRecoveryKeyFromPassphrase, checkKeyBackupAndEnable, isKeyBackupTrusted, loadSessionBackupPrivateKeyFromSecretStorage and restoreKeyBackup. The plan records UIA and secret-storage callback signatures. SDK documentation was reviewed, but local declaration compilation was not performed; require npm ci and a TypeScript API spike before implementation.
+
+The SDK's restoreKeyBackup returns total/imported counts and does not require MSC3814 device dehydration support. isDehydrationSupported is only for dehydrated-device features. Do not use direct passphrase-to-backup-key restore or destructive reset methods as routine recovery.
+
+The existing-device limitation remains: public SDK APIs do not provide a supported read-only pre-init integrity attestation for the Rust crypto IndexedDB store. Post-init status methods cannot prove old local device/room-key continuity. Treat uncertain storage as recovery/new-device flow until supported continuity is available. See RECOVERY-IMPLEMENTATION-PLAN.md.
+
+No application, dependency, configuration, database, secret or deployment changes were made in this planning phase.
