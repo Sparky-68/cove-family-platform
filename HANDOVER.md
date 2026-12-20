@@ -33,7 +33,7 @@ The latest uploaded archive reviewed was named `private-family-messaging-platfor
 
 ## Current architecture decision
 
-**No final architecture has been approved.**
+**Architecture approved by the user on 2026-12-20: Matrix/Synapse.** Use the V3 Matrix-based build as the baseline for the next integration phase. This approval selects the architecture; it does not waive security, deployment or release gates.
 
 Preferred direction for investigation: use a mature, established messaging protocol and maintained clients rather than maintaining a bespoke cryptographic protocol. Matrix is a candidate, but must be assessed against the requirements for self-hosting, native iOS, APNs, metadata, account/device management and operational complexity.
 
@@ -82,11 +82,11 @@ A source-code review alone is not a penetration test or security certification. 
 
 ## Immediate next steps
 
-1. Decide which implementation is the intended baseline; no source has yet been imported.
-2. Create an architecture decision record comparing Matrix with a maintained Matrix client versus other established self-hosted E2EE options.
-3. Import the selected baseline into a dedicated branch.
+1. Architecture decision made: Matrix/Synapse approved as the messaging and encryption foundation.
+2. Extract the uploaded unified candidate ZIP and import the V3 application source tree into this branch, preserving V1/V2 as reference material.
+3. Verify the source tree, dependencies and Compose configuration; do not deploy yet.
 4. Run a reproducible build and automated tests.
-5. Address release blockers in priority order and maintain evidence.
+5. Address authentication, device verification, key recovery, push notifications, backups and iOS release blockers in priority order.
 
 ## Session starter prompt
 
@@ -99,6 +99,11 @@ Three unique ZIP builds were compared. A unified development candidate was assem
 
 See [COVE-INTEGRATION-REVIEW.md](COVE-INTEGRATION-REVIEW.md) for the comparison, migration plan and security gates.
 
-The candidate remains **staging only and not production-cleared**. Matrix/Synapse is the recommended starting architecture, but the user has not yet explicitly approved it. Do not begin feature migration until that decision is confirmed.
+The candidate remains **staging only and not production-cleared**. The user has approved Matrix/Synapse as the underlying messaging and encryption foundation. Proceed with V3 as the baseline while retaining the release gates below.
 
-The full candidate ZIP was created locally as `COVE-unified-candidate.zip`. This GitHub branch currently contains the handover and integration review documents only; the ZIP and application source tree have **not** been uploaded to GitHub yet. Add the archive/source through GitHub web upload or a local Git push before treating this repository as the complete source of truth.
+The full candidate ZIP `COVE-unified-candidate.zip` has been uploaded to this branch. It is stored as an archive; the application source tree is not yet expanded into normal repository folders. The archive contains the V3 working tree and the three original build ZIPs for reference.
+
+
+## Architecture approval — 2026-12-20
+
+The user explicitly approved Matrix/Synapse as COVE's underlying messaging and encryption foundation. V3 is the selected starting baseline. Do not mix V1/V2 bespoke cryptographic code into the Matrix implementation. Continue to treat the app as staging-only until the documented security and operational gates pass.
