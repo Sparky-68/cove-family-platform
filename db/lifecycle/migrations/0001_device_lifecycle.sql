@@ -203,8 +203,6 @@ FOR EACH STATEMENT EXECUTE FUNCTION cove_lifecycle.reject_audit_mutation();
 CREATE FUNCTION cove_lifecycle.register_device(
     p_matrix_user_id text,
     p_matrix_device_id text,
-    p_actor_type text,
-    p_actor_id text,
     p_request_id uuid
 )
 RETURNS void
@@ -213,10 +211,6 @@ SECURITY DEFINER
 SET search_path = pg_catalog, cove_lifecycle
 AS $function$
 BEGIN
-    IF p_actor_type NOT IN ('system', 'account_user', 'operator') THEN
-        RAISE EXCEPTION 'invalid lifecycle actor type';
-    END IF;
-
     INSERT INTO cove_lifecycle.device_registry (matrix_user_id, matrix_device_id)
     VALUES (p_matrix_user_id, p_matrix_device_id);
 
@@ -225,7 +219,7 @@ BEGIN
         actor_type, actor_id, request_id, metadata
     ) VALUES (
         p_matrix_user_id, p_matrix_device_id, 'device_registered',
-        p_actor_type, p_actor_id, p_request_id,
+        'account_user', p_matrix_user_id, p_request_id,
         '{"source":"registry_function"}'::jsonb
     );
 END;
@@ -294,16 +288,13 @@ DECLARE
 BEGIN
     IF p_event_type NOT IN (
         'login_allowed',
-        'login_denied_revoked',
-        'revocation_requested',
-        'synapse_deletion_confirmed',
-        'synapse_deletion_failed'
+        'login_denied_revoked'
     ) THEN
-        RAISE EXCEPTION 'event type is not available through append_device_event';
+        RAISE EXCEPTION 'event type is not available to the general web runtime';
     END IF;
 
-    IF p_actor_type NOT IN ('system', 'account_user', 'operator') THEN
-        RAISE EXCEPTION 'invalid lifecycle actor type';
+    IF p_actor_type <> 'system' OR p_actor_id IS NOT NULL THEN
+        RAISE EXCEPTION 'general web runtime events must use the system actor';
     END IF;
 
     SELECT status
@@ -343,7 +334,7 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA cove_lifecycle FROM PUBLIC;
 GRANT SELECT ON cove_lifecycle.device_registry TO cove_lifecycle_app;
 GRANT SELECT ON cove_lifecycle.device_lifecycle_events TO cove_lifecycle_app;
 
-GRANT EXECUTE ON FUNCTION cove_lifecycle.register_device(text, text, text, text, uuid)
+GRANT EXECUTE ON FUNCTION cove_lifecycle.register_device(text, text, uuid)
     TO cove_lifecycle_app;
 -- Intentionally do not grant revoke_device to the general web runtime.
 -- Add a separate, narrowly authenticated revocation service role only after
