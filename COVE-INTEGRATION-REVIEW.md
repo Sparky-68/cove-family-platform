@@ -125,6 +125,6 @@ For each feature, decide whether the server must read the data. Prefer client-si
 
 The three applications are not plug-compatible. V1/V2 custom API schemas, database tables, key envelopes and encrypted payload formats cannot simply be copied into V3. Doing so would create multiple trust models and likely break interoperability. The unified candidate archive therefore preserves all three original ZIPs and provides a controlled integration plan; it does not falsely present a mechanical code merge as a working unified application.
 
-## Next decision
+## Architecture decision — approved 2026-12-20
 
-Approve or reject Matrix/Synapse as the messaging foundation before any feature migration. If approved, work in a new integration branch and keep the original V3 tree as an immutable baseline.
+The user has approved Matrix/Synapse as COVE's underlying messaging and encryption foundation. Use V3 as the starting baseline. Keep V1/V2 as reference implementations for product features only; do not transplant their bespoke cryptography, key formats or message payloads into Matrix. Work remains staging-only until the security and operational gates above are demonstrated.
