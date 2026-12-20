@@ -107,3 +107,16 @@ The full candidate ZIP `COVE-unified-candidate.zip` has been uploaded to this br
 ## Architecture approval — 2026-12-20
 
 The user explicitly approved Matrix/Synapse as COVE's underlying messaging and encryption foundation. V3 is the selected starting baseline. Do not mix V1/V2 bespoke cryptographic code into the Matrix implementation. Continue to treat the app as staging-only until the documented security and operational gates pass.
+
+
+## 2026-12-20 — architecture approved and staging audit
+
+The user approved Matrix/Synapse as the COVE messaging and encryption foundation. Continue with the V3 Matrix-based candidate; do not merge V1/V2 custom cryptography.
+
+The unified candidate ZIP is uploaded to this branch as `COVE-unified-candidate.zip`. The branch also contains the integration review and this handover. The ZIP is still an archive: its application files have not yet been expanded into tracked repository folders.
+
+Initial static deployment audit found a confirmed build blocker: the archive has no `package-lock.json`, while its Dockerfile runs `npm ci`. A clean install therefore fails immediately. A lockfile must be generated and committed before the image can build reproducibly. A lockfile generation attempt in the review environment timed out; no lockfile was created.
+
+The Compose file expects a prebuilt local `cove-web:local` image; it has no `build:` stanza. This is compatible only if the image is built separately on the target Docker engine as the README instructs. The web image build and Compose deployment have not been run here because Docker is unavailable in the review environment.
+
+Do not deploy yet. Next work: expand the archive into a tracked source tree, generate and validate the lockfile, fix any build/type/test failures, then validate the Compose configuration and runtime on a Docker-capable staging host. No live family data.
