@@ -1,5 +1,4 @@
 import { chromium } from "playwright-core";
-import bin from "@sparticuz/chromium";
 import assert from "node:assert/strict";
 import http from "node:http";
 
@@ -9,10 +8,13 @@ const server = http.createServer((_req, res) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ args: [], executablePath: await bin.executablePath() });
+const executablePath = process.env.COVE_BROWSER_PATH;
+if (!executablePath) throw new Error("Set COVE_BROWSER_PATH to your Chromium-based browser executable.");
+const browser = await chromium.launch({ executablePath, headless: true });
 try {
-  const first = await browser.newPage();
-  const second = await browser.newPage();
+  const context = await browser.newContext();
+  const first = await context.newPage();
+  const second = await context.newPage();
   await Promise.all([first.goto(origin), second.goto(origin)]);
   const lockName = "cove-test-device-lock";
 

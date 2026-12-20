@@ -183,6 +183,13 @@ The dependency chain was investigated. Updating Drizzle Kit to 0.31.11 does not 
 
 Decision: leave dependencies unchanged. Do not use forced upgrades or unverified overrides. Reassess when an appropriate stable upstream fix is available.
 
+### Browser Web Locks regression test — PASS
+
+- Executed locally on macOS using Brave via `COVE_BROWSER_PATH`.
+- Confirmed two tabs in the same browser context cannot acquire the same active exclusive lock.
+- Confirmed closing the owning tab releases the lock for the second tab.
+- Test uses a configurable browser executable; no Linux-only Chromium binary is required.
+
 ### Outstanding runtime verification — NOT VERIFIED
 
 - Browser restart and IndexedDB persistence.
