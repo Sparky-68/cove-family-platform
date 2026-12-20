@@ -75,13 +75,14 @@ function EncryptionRecoveryStatus({
   const [failed, setFailed] = useState(false);
 
   async function check() {
+    setResult(undefined);
+    setFailed(false);
     const crypto = client.getCrypto();
     if (!crypto) {
       setFailed(true);
       return;
     }
     setChecking(true);
-    setFailed(false);
     try {
       setResult(await inspectEncryptionRecoveryStatus(crypto, userId, deviceId));
     } catch {

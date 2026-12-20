@@ -34,9 +34,10 @@ export async function inspectEncryptionRecoveryStatus(
     crossSigning: {
       publicKeysAvailable: crossSigning.publicKeysOnDevice,
       privateKeysInSecretStorage: crossSigning.privateKeysInSecretStorage,
-      privateKeysCachedLocally: Object.values(
-        crossSigning.privateKeysCachedLocally,
-      ).every(Boolean),
+      privateKeysCachedLocally:
+        crossSigning.privateKeysCachedLocally.masterKey === true &&
+        crossSigning.privateKeysCachedLocally.selfSigningKey === true &&
+        crossSigning.privateKeysCachedLocally.userSigningKey === true,
     },
     secretStorageReady: secretStorage.ready,
     backup: backup

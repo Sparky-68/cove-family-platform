@@ -4,6 +4,12 @@ import ts from "typescript";
 import vm from "node:vm";
 
 const source = fs.readFileSync("src/app/recovery-status.ts", "utf8");
+const inboxSource = fs.readFileSync("src/app/inbox.tsx", "utf8");
+assert.match(
+  inboxSource,
+  /async function check\(\) \{\s*setResult\(undefined\);\s*setFailed\(false\);/,
+  "starting a new status check clears the previous result",
+);
 const js = ts.transpile(
   source + "\nthis.inspectEncryptionRecoveryStatus = inspectEncryptionRecoveryStatus;",
   { module: ts.ModuleKind.CommonJS },
@@ -56,6 +62,36 @@ const noBackup = await inspect({
   async getKeyBackupInfo() { return null; },
 }, "@test:example.org", "COVE_TEST");
 assert.deepEqual(JSON.parse(JSON.stringify(noBackup.backup)), { kind: "missing" });
+
+for (const privateKeysCachedLocally of [
+  {},
+  { masterKey: true, selfSigningKey: true },
+  { masterKey: true, selfSigningKey: true, userSigningKey: false },
+]) {
+  const incomplete = await inspect({
+    ...crypto,
+    async getCrossSigningStatus() {
+      return {
+        publicKeysOnDevice: true,
+        privateKeysInSecretStorage: true,
+        privateKeysCachedLocally,
+      };
+    },
+  }, "@test:example.org", "COVE_TEST");
+  assert.equal(incomplete.crossSigning.privateKeysCachedLocally, false);
+}
+
+const completeCache = await inspect({
+  ...crypto,
+  async getCrossSigningStatus() {
+    return {
+      publicKeysOnDevice: true,
+      privateKeysInSecretStorage: true,
+      privateKeysCachedLocally: { masterKey: true, selfSigningKey: true, userSigningKey: true },
+    };
+  },
+}, "@test:example.org", "COVE_TEST");
+assert.equal(completeCache.crossSigning.privateKeysCachedLocally, true);
 
 await assert.rejects(
   inspect({ ...crypto, async getSecretStorageStatus() { throw new Error("private failure"); } }, "@test:example.org", "COVE_TEST"),
