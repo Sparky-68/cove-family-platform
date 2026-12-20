@@ -289,6 +289,8 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, cove_lifecycle
 AS $function$
+DECLARE
+    v_status text;
 BEGIN
     IF p_event_type NOT IN (
         'login_allowed',
@@ -302,6 +304,24 @@ BEGIN
 
     IF p_actor_type NOT IN ('system', 'account_user', 'operator') THEN
         RAISE EXCEPTION 'invalid lifecycle actor type';
+    END IF;
+
+    SELECT status
+      INTO v_status
+      FROM cove_lifecycle.device_registry
+     WHERE matrix_user_id = p_matrix_user_id
+       AND matrix_device_id = p_matrix_device_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'lifecycle event requires an existing device binding';
+    END IF;
+
+    IF (p_event_type = 'login_allowed' AND v_status <> 'active')
+       OR (p_event_type = 'login_denied_revoked' AND v_status <> 'revoked')
+       OR (p_event_type = 'revocation_requested' AND v_status <> 'active')
+       OR (p_event_type IN ('synapse_deletion_confirmed', 'synapse_deletion_failed')
+           AND v_status <> 'revoked') THEN
+        RAISE EXCEPTION 'event type is inconsistent with device lifecycle state';
     END IF;
 
     INSERT INTO cove_lifecycle.device_lifecycle_events (
