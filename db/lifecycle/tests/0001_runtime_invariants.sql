@@ -100,6 +100,13 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN
         NULL;
     END;
+
+    BEGIN
+        TRUNCATE cove_lifecycle.device_lifecycle_events;
+        RAISE EXCEPTION 'TEST_EXPECTED_DENIAL_NOT_RAISED' USING ERRCODE = 'ZX001';
+    EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+    END;
 END;
 $test$;
 
