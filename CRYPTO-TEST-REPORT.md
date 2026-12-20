@@ -218,3 +218,18 @@ No supported public API performs a read-only pre-init integrity attestation of t
 ### Validation
 
 Documentation only. No npm ci, TypeScript, lint, build, browser test, Synapse integration, Safari/macOS or iPhone test was executed. No mocked cryptography was used. No application code, dependencies, configuration, database, migrations, secrets, main branch or deployment changed.
+
+
+## Local verification and logout sequencing update — 20 December 2026
+
+The user pulled the feature-branch logout sequencing commits and ran local checks:
+
+- `npm run lint`: PASS, zero errors and three existing `@next/next/no-img-element` warnings.
+- Initial `npm run build`: compiled and passed TypeScript, then stopped because `DATABASE_URL` was not set during /api/health page-data collection.
+- `DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" npm run build`: PASS, including TypeScript, page-data collection and static page generation. The deliberately unreachable local URL was used only to satisfy build-time configuration; no database connection or production database access was made.
+
+Logout sequencing now stops the Matrix client, waits for the COVE server logout response, and releases the account-scoped browser lock in a `finally` block. If upstream logout cannot be confirmed, the UI warns the user before returning to sign-in. This is source-level change plus lint/build verification only; no runtime Synapse logout, concurrent-tab logout, or token-revocation test has been run.
+
+The Chromium Web Locks regression test passed locally on macOS/Brave, proving lock exclusivity between two tabs and release after the owner tab closes. It does not prove browser restart persistence, IndexedDB crypto identity continuity, or Safari/iOS behaviour.
+
+**Still blocked:** safe distinction between first-time device enrolment and an existing account whose local device ID/storage has been lost. The current SDK has no supported read-only pre-initialisation check proving the Rust crypto IndexedDB contains the expected identity. Do not automatically generate a replacement ID for an existing account. No lifecycle registry, cross-signing, SSSS, room-key backup/recovery or device revocation implementation is complete.
