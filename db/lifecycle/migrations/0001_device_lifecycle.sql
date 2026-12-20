@@ -1,7 +1,8 @@
 -- COVE lifecycle database: initial schema.
 -- Apply ONLY to a newly provisioned, dedicated cove_lifecycle database.
 -- Do not run against the existing COVE application database or Synapse database.
--- Prerequisites: cove_lifecycle_owner (NOLOGIN) and cove_lifecycle_app roles exist.
+-- Prerequisites: cove_lifecycle_owner (NOLOGIN), cove_lifecycle_app and
+-- cove_lifecycle_revoker (NOLOGIN) roles exist.
 -- Execute as a migration identity permitted to SET ROLE cove_lifecycle_owner.
 -- This file creates schema objects only; it does not create databases or roles.
 
@@ -12,6 +13,7 @@ SET LOCAL ROLE cove_lifecycle_owner;
 CREATE SCHEMA cove_lifecycle AUTHORIZATION cove_lifecycle_owner;
 REVOKE ALL ON SCHEMA cove_lifecycle FROM PUBLIC;
 GRANT USAGE ON SCHEMA cove_lifecycle TO cove_lifecycle_app;
+GRANT USAGE ON SCHEMA cove_lifecycle TO cove_lifecycle_revoker;
 
 -- New objects created by the migration owner must not inherit PostgreSQL's
 -- default PUBLIC privileges. Each later migration grants only what it needs.
@@ -238,7 +240,6 @@ CREATE FUNCTION cove_lifecycle.revoke_device(
     p_matrix_user_id text,
     p_matrix_device_id text,
     p_reason_code text,
-    p_actor_type text,
     p_actor_id text,
     p_request_id uuid
 )
@@ -248,8 +249,8 @@ SECURITY DEFINER
 SET search_path = pg_catalog, cove_lifecycle
 AS $function$
 BEGIN
-    IF p_actor_type NOT IN ('system', 'account_user', 'operator') THEN
-        RAISE EXCEPTION 'invalid lifecycle actor type';
+    IF p_actor_id IS NULL OR length(p_actor_id) NOT BETWEEN 1 AND 128 THEN
+        RAISE EXCEPTION 'authenticated operator identifier is required';
     END IF;
 
     UPDATE cove_lifecycle.device_registry
@@ -342,10 +343,12 @@ GRANT SELECT ON cove_lifecycle.device_lifecycle_events TO cove_lifecycle_app;
 
 GRANT EXECUTE ON FUNCTION cove_lifecycle.register_device(text, text, uuid)
     TO cove_lifecycle_app;
--- Intentionally do not grant revoke_device to the general web runtime.
--- Add a separate, narrowly authenticated revocation service role only after
--- operator identity, authorization, recent re-authentication and CSRF controls
--- have been implemented and reviewed.
+-- A separate NOLOGIN group role is reserved for a future revocation service.
+-- No login identity is granted membership until operator authentication and
+-- authorization, recent re-authentication and CSRF controls are implemented.
+GRANT EXECUTE ON FUNCTION cove_lifecycle.revoke_device(text, text, text, text, uuid)
+    TO cove_lifecycle_revoker;
+
 GRANT EXECUTE ON FUNCTION cove_lifecycle.append_device_event(text, text, text, text, text, uuid, text, jsonb)
     TO cove_lifecycle_app;
 
