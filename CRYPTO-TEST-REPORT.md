@@ -189,3 +189,32 @@ Documentation only: created MATRIX-RECOVERY-ARCHITECTURE.md and updated SECURITY
 ### Next approval gate
 
 Approve the recovery model, key-handling UX, verification policy, exact SDK pin, backup freshness/monitoring and acceptance criteria. Then implement only after review, followed by real disposable Synapse + Chromium + Rust crypto integration tests proving historical ciphertext decrypts on a fresh device.
+
+
+## Recovery implementation planning — 2026-12-20
+
+Created RECOVERY-IMPLEMENTATION-PLAN.md with the staged build sequence, API inventory/signatures, UI/server/failure/security requirements, existing-device continuity assessment and real integration acceptance tests.
+
+### Exact dependency correction
+
+The branch contains package-lock.json (lockfileVersion 3). It resolves matrix-js-sdk **45.4.0** with tarball integrity recorded in the lockfile and @matrix-org/matrix-sdk-crypto-wasm **19.3.1**. package.json still declares ^45.4.0. The earlier report statement that there was no lockfile was incorrect. Recommend exact package.json pin 45.4.0 in a later implementation commit. No dependency files were changed now.
+
+### API verification limits
+
+Official SDK 45.4.0 package documentation and public API references were checked for Rust crypto, cross-signing, SSSS callbacks, backup trust/restore and verification. The plan records signatures and UIA callback shape. The package was not installed locally and TypeScript was not run; exact declaration files must be inspected after npm ci during Stage 0. This is documentation-level API verification, not compile-time verification.
+
+### Corrected SDK points
+
+- restoreKeyBackup(opts?: KeyBackupRestoreOpts) returns KeyBackupRestoreResult with total/imported counts.
+- loadSessionBackupPrivateKeyFromSecretStorage() checks the SSSS backup key against current backup metadata and throws on mismatch.
+- isDehydrationSupported() is for MSC3814 dehydration only; it is not a precondition for key backup restore.
+- Do not use direct passphrase-to-backup-key restore helpers; use SSSS and the Matrix-standard random backup key.
+- resetEncryption() and resetKeyBackup() are destructive; never automatic recovery paths.
+
+### Existing-device continuity remains blocked
+
+No supported public API performs a read-only pre-init integrity attestation of the Rust crypto IndexedDB store. Post-init status methods do not prove original local Olm/Megolm continuity. A localStorage sentinel/fingerprint is not sufficient. The recommended safe policy is new device ID + explicit recovery when storage continuity is uncertain; seamless same-ID fail-closed reuse remains a release blocker pending SDK support or approved product policy.
+
+### Validation
+
+Documentation only. No npm ci, TypeScript, lint, build, browser test, Synapse integration, Safari/macOS or iPhone test was executed. No mocked cryptography was used. No application code, dependencies, configuration, database, migrations, secrets, main branch or deployment changed.
