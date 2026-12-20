@@ -11,7 +11,7 @@ Proposed roles:
 | Role | Purpose | Permissions |
 |---|---|---|
 | cove_lifecycle_owner | Schema/object owner; migration-only | DDL and ownership; no runtime login |
-| cove_lifecycle_app | Web runtime | CONNECT, schema USAGE, narrowly granted DML on approved operational tables; no DDL, ownership, role membership or access to other databases |
+| cove_lifecycle_app | Web runtime | CONNECT, schema USAGE, SELECT and EXECUTE on narrowly scoped stored procedures; no direct table writes, DDL, ownership, role membership or access to other databases |
 | cove_lifecycle_auditor (optional) | Audit review | SELECT only on approved audit views/tables |
 
 PostgreSQL roles are cluster-wide. Revoke PUBLIC database/schema/table defaults, restrict CONNECT, explicitly grant privileges, and verify there are no inherited memberships or PUBLIC grants. The app role must not own tables and must not have SUPERUSER, CREATEDB, CREATEROLE, replication privileges or membership in the owner role. The migration owner credential is never mounted into the web container.
@@ -39,7 +39,7 @@ Matrix device IDs are opaque and must be treated as case-sensitive. The current 
 
 Append-only event history: UUID, canonical user/device IDs, event type, server timestamp, actor type and stable operator identifier, correlation ID, controlled reason code and allow-listed metadata. The current migration allows device_registered, login_allowed, login_denied_revoked, revocation_requested, device_revoked, synapse_deletion_confirmed and synapse_deletion_failed. Keep application event names aligned with the database constraint; add new types only through a reviewed migration.
 
-Do not store passwords, access/refresh tokens, cookies, encryption keys, recovery secrets, request bodies or arbitrary headers. Give the runtime role INSERT but not UPDATE/DELETE on events. A trigger should reject UPDATE/DELETE for ordinary roles. The owner role remains migration-only. This protects against the application role, not a PostgreSQL superuser; stronger tamper evidence needs an external immutable audit sink.
+Do not store passwords, access/refresh tokens, cookies, encryption keys, recovery secrets, request bodies or arbitrary headers. The runtime role receives SELECT only on the audit table. Event creation goes through a SECURITY DEFINER append procedure with an event-type allowlist and device-state check. Registration uses a separate procedure that writes the registry row and registration event atomically. The owner role remains migration-only. This protects against the application role, not a PostgreSQL superuser; stronger tamper evidence needs an external immutable audit sink.
 
 ### Optional lifecycle_operations
 
@@ -187,7 +187,7 @@ For new installations only, PostgreSQL bootstrap would create the lifecycle data
 
 For an existing installation, a separate DBA procedure must create the database and roles on the current server without modifying cove, synapse, existing users, passwords or data. Require target-instance confirmation, verified backup and maintenance approval. Do not edit or rerun the current init script against an existing volume: init scripts run only on an empty PostgreSQL data directory.
 
-Add checked-in SQL migrations and a dedicated Drizzle config/journal. Pin migration tooling. Review generated SQL offline; no production schema push. Back up and verify restore, run a one-shot migration with the owner URL, verify schema/grants, then start the app with only the runtime URL. Permission tests must prove the app cannot DDL, access other databases, read migration credentials or alter/delete audit history. No migration is included or run in this phase.
+The initial checked-in SQL migration is a draft and has not been applied. Before deployment, test it on disposable PostgreSQL, review SQL and grants, test backups/restores, and use a one-shot migration identity. The web runtime must receive only the separate lifecycle runtime credential. Permission tests must prove the app cannot DDL, access other databases, read migration credentials or alter/delete audit history. No migration is included or run in this phase.
 
 ### Backup and restore
 
@@ -239,7 +239,7 @@ No Compose, setup, init, backup, restore, runtime env or running service is chan
 
 ## 10. Approval gate
 
-Architecture proposal only. No application code, schema, migration, environment template, Compose/setup/init/backup/restore script or live deployment has been changed. Do not implement until data model, login semantics, operator authorization, Synapse deletion, backup/restore and crypto-continuity limitations are explicitly approved.
+Historical status note, superseded by Section 8: an isolated SQL migration draft and disposable-runtime test script have since been added. No database, application code, environment template, Compose/setup/init/backup/restore script or live deployment has been changed. Runtime integration remains blocked on login semantics, operator authorization, Synapse deletion, backup/restore and crypto-continuity limitations.
 
 
 ## 8. Schema migration draft — 20 December 2026
@@ -250,7 +250,8 @@ A first isolated PostgreSQL migration has been added under `db/lifecycle/migrati
 - `device_lifecycle_events`: UUID event ID, server-default timestamp, event/actor classifications, request correlation ID, controlled reason code and JSON object metadata.
 - Registry trigger: new rows must begin active; account/device identity and registration timestamp cannot be changed; revoked records cannot be changed or deleted; revocation requires a controlled reason.
 - Audit triggers: UPDATE, DELETE and TRUNCATE are rejected.
-- Narrow runtime grants: SELECT; INSERT only for identity columns and event payload columns; UPDATE only for revocation columns. No runtime DDL, DELETE or TRUNCATE grants.
+- Runtime role has SELECT only on the two tables and EXECUTE on `register_device` and the constrained operational-event append function. It has no direct table-write, DDL, DELETE or TRUNCATE privileges.
+- `register_device` creates the registry row and registration audit event in one transaction. The general web role cannot execute `revoke_device`; that grant is withheld until a separate operator-authenticated revocation service is designed. The function is present but not callable by the web role.
 
 The schema uses a composite primary key for (Matrix user ID, Matrix device ID). Device IDs are treated as opaque and case-sensitive; no global uniqueness assumption is made across different Matrix users.
 
