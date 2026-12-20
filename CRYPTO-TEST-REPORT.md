@@ -159,3 +159,33 @@ Created `DEVICE-LIFECYCLE-DESIGN.md`; updated this report and `SECURITY.md`. Doc
 ### Validation
 
 No migrations or deployment operations were executed. No application tests were run as part of this architecture-only phase. All previous test results and NOT RUN statuses above remain unchanged. The design is not a security certification and is not approval to deploy.
+
+
+## Matrix encryption recovery investigation — 2026-12-20
+
+**Status: architecture proposed; no implementation or cryptographic tests performed.**
+
+Created [MATRIX-RECOVERY-ARCHITECTURE.md](MATRIX-RECOVERY-ARCHITECTURE.md) and updated SECURITY.md. The proposal covers SDK APIs, Matrix endpoints, key hierarchy, SSSS, cross-signing, encrypted room-key backup, recovery scenarios, threats, lifecycle database boundary and real integration tests.
+
+### Key findings
+
+- Recommended standards-based model: cross-signing + SSSS + signed encrypted room-key backup using matrix-js-sdk Rust crypto.
+- The SDK exposes public CryptoApi methods for bootstrapping SSSS/cross-signing, generating recovery keys/passphrase metadata, checking backup trust, loading the backup key from SSSS and restoring the backup.
+- New-device verification is supported through requestOwnUserVerification/requestDeviceVerification and VerificationRequest/Verifier SAS or QR flows.
+- Room-key backup recovery only restores sessions whose keys were actually uploaded or shared. A Matrix password is not a recovery key.
+- Losing the SSSS recovery key is recoverable only if another trusted device retains the relevant private secrets or backup key. If no trusted device/recovery key/backup key exists, old encrypted history may be permanently unavailable.
+- Device deletion blocks future server-side use but cannot erase keys or plaintext already copied to a stolen device.
+- cove_lifecycle remains a device-policy registry, never a cryptographic key store or source of Matrix trust.
+- Recovery does not provide forward secrecy or post-compromise security.
+
+### SDK version caveat
+
+package.json declares matrix-js-sdk ^45.4.0, not an exact pin, and no lockfile was present in the inspected branch. The exact resolved package cannot be certified. The proposal lists public CryptoApi/VerificationRequest APIs and links to the v45.4.0 source tag. Before implementation, pin the exact version and verify all methods against the installed declarations/source.
+
+### Validation and changes
+
+Documentation only: created MATRIX-RECOVERY-ARCHITECTURE.md and updated SECURITY.md and this report. No code, dependencies, config, database, migrations, secrets, main branch or deployment changed. No tests were run. No mocked cryptography was used or counted as evidence. Chromium, Safari/macOS and physical iPhone recovery remain untested. Native iOS work was not started.
+
+### Next approval gate
+
+Approve the recovery model, key-handling UX, verification policy, exact SDK pin, backup freshness/monitoring and acceptance criteria. Then implement only after review, followed by real disposable Synapse + Chromium + Rust crypto integration tests proving historical ciphertext decrypts on a fresh device.
