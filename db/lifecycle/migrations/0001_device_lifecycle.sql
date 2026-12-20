@@ -13,6 +13,15 @@ CREATE SCHEMA cove_lifecycle AUTHORIZATION cove_lifecycle_owner;
 REVOKE ALL ON SCHEMA cove_lifecycle FROM PUBLIC;
 GRANT USAGE ON SCHEMA cove_lifecycle TO cove_lifecycle_app;
 
+-- New objects created by the migration owner must not inherit PostgreSQL's
+-- default PUBLIC privileges. Each later migration grants only what it needs.
+ALTER DEFAULT PRIVILEGES FOR ROLE cove_lifecycle_owner
+    IN SCHEMA cove_lifecycle REVOKE ALL ON TABLES FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE cove_lifecycle_owner
+    IN SCHEMA cove_lifecycle REVOKE ALL ON SEQUENCES FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE cove_lifecycle_owner
+    IN SCHEMA cove_lifecycle REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+
 CREATE TABLE cove_lifecycle.device_registry (
     matrix_user_id       text        NOT NULL,
     matrix_device_id     text        NOT NULL,
