@@ -201,6 +201,10 @@ Mocked tests are in `tests/recovery-status.mjs`; they cover ready/missing/error 
 
 No dependency, database, deployment, encryption identity, recovery secret or backup was changed.
 
+### Interactive device verification update
+
+Replaced the local fingerprint `setDeviceVerified()` shortcut with the SDK 45.4.0 request/accept/SAS flow in `src/app/devices.tsx`. Both participants must accept/compare and confirm; COVE checks target-device trust after the verifier resolves. `globalBlacklistUnverifiedDevices = true` is retained. QR rendering/scanning and user-facing device revocation remain unavailable. `node tests/device-verification.mjs`, `node tests/lifecycle-session.mjs`, `node tests/recovery-status.mjs`, `npm run typecheck`, `npm run lint`, and production build with an unreachable loopback `DATABASE_URL` placeholder were executed. Tests/typecheck/build passed; lint has the existing three `<img>` warnings. These are source-contract/unit checks, not a two-account Matrix protocol integration test. No cove-test1/cove-test2 credentials or live devices were accessed. See [DEVICE-VERIFICATION-ASSESSMENT.md](DEVICE-VERIFICATION-ASSESSMENT.md).
+
 Created RECOVERY-IMPLEMENTATION-PLAN.md with the staged build sequence, API inventory/signatures, UI/server/failure/security requirements, existing-device continuity assessment and real integration acceptance tests.
 
 ### Exact dependency correction

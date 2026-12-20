@@ -16,6 +16,7 @@ type Checks = [
   Assert<HasMethod<CryptoApi, "loadSessionBackupPrivateKeyFromSecretStorage">>,
   Assert<HasMethod<CryptoApi, "restoreKeyBackup">>,
   Assert<HasMethod<CryptoApi, "requestOwnUserVerification">>,
+  Assert<HasMethod<CryptoApi, "requestDeviceVerification">>,
 ];
 
 // Public method parameter and result types.
