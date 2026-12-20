@@ -16,27 +16,28 @@ try {
   await Promise.all([first.goto(origin), second.goto(origin)]);
   const lockName = "cove-test-device-lock";
 
-  const firstReady = await first.evaluate(async (name) => {
+  await first.evaluate((name) => new Promise((resolve) => {
     let unlock;
-    const held = new Promise((resolve) => { unlock = resolve; });
-    (window as any).__unlock = unlock;
-    (window as any).__lockTask = navigator.locks.request(
+    const held = new Promise((done) => { unlock = done; });
+    window["__coveUnlock"] = unlock;
+    window["__coveLockTask"] = navigator.locks.request(
       name, { mode: "exclusive", ifAvailable: true },
-      async (lock) => { if (!lock) return false; await held; return true; },
+      async (lock) => {
+        if (!lock) return false;
+        resolve(true);
+        await held;
+        return true;
+      },
     );
-    return await new Promise((resolve) => {
-      navigator.locks.request(name + "-probe", async () => resolve(true));
-    });
-  }, lockName);
-  assert.equal(firstReady, true);
+  }), lockName);
 
-  const competing = await second.evaluate(async (name) =>
+  const competing = await second.evaluate((name) =>
     navigator.locks.request(name, { mode: "exclusive", ifAvailable: true }, (lock) => !!lock),
   lockName);
   assert.equal(competing, false, "second tab must not acquire the active device lock");
 
-  await first.close(); // Simulates tab/process termination; browser releases its lock.
-  const afterClose = await second.evaluate(async (name) =>
+  await first.close(); // Browser releases the lock when the owning tab exits.
+  const afterClose = await second.evaluate((name) =>
     navigator.locks.request(name, { mode: "exclusive", ifAvailable: true }, (lock) => !!lock),
   lockName);
   assert.equal(afterClose, true, "lock must become available after tab closure");
