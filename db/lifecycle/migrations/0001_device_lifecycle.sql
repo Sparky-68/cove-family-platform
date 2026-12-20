@@ -309,10 +309,7 @@ BEGIN
     END IF;
 
     IF (p_event_type = 'login_allowed' AND v_status <> 'active')
-       OR (p_event_type = 'login_denied_revoked' AND v_status <> 'revoked')
-       OR (p_event_type = 'revocation_requested' AND v_status <> 'active')
-       OR (p_event_type IN ('synapse_deletion_confirmed', 'synapse_deletion_failed')
-           AND v_status <> 'revoked') THEN
+       OR (p_event_type = 'login_denied_revoked' AND v_status <> 'revoked') THEN
         RAISE EXCEPTION 'event type is inconsistent with device lifecycle state';
     END IF;
 
