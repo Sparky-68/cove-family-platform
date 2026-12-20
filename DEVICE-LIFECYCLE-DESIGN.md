@@ -11,12 +11,12 @@ Proposed roles:
 | Role | Purpose | Permissions |
 |---|---|---|
 | cove_lifecycle_owner | Schema/object owner; migration-only | DDL and ownership; no runtime login |
-| cove_lifecycle_app | Web runtime | CONNECT, schema USAGE, SELECT and EXECUTE on narrowly scoped stored procedures; no direct table writes, DDL, ownership, role membership or access to other databases |
+| cove_lifecycle_app | Web runtime | CONNECT to the lifecycle database only (verified against effective PostgreSQL grants), schema USAGE, SELECT and EXECUTE on narrowly scoped stored procedures; no direct table writes, DDL, ownership or role membership |
 | cove_lifecycle_auditor (optional) | Audit review | SELECT only on approved audit views/tables |
 
 PostgreSQL roles are cluster-wide. Revoke PUBLIC database/schema/table defaults, restrict CONNECT, explicitly grant privileges, and verify there are no inherited memberships or PUBLIC grants. The app role must not own tables and must not have SUPERUSER, CREATEDB, CREATEROLE, replication privileges or membership in the owner role. The migration owner credential is never mounted into the web container.
 
-This is logical isolation on one PostgreSQL server, not a separate compromise/failure domain. PostgreSQL superuser, host root, Docker administrator or database-container compromise can cross the boundary.
+This is logical isolation on one PostgreSQL server, not a separate compromise/failure domain. PostgreSQL's default PUBLIC CONNECT grant may let the runtime role connect to other databases unless effective privileges are checked. Verify `has_database_privilege` for every other database before using a shared cluster; do not revoke existing PUBLIC grants without an impact review. If access cannot be safely isolated, use a separate PostgreSQL instance/cluster. PostgreSQL superuser, host root, Docker administrator or database-container compromise can cross the boundary.
 
 ## 2. Data model and invariants
 
