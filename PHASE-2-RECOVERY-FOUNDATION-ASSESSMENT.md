@@ -34,13 +34,13 @@ If setup is interrupted after Matrix account data has been updated but before th
 - `loadSessionBackupPrivateKeyFromSecretStorage(): Promise<void>` retrieves a key through Secret Storage callbacks, validates it against the latest backup, and stores a matching key in the local crypto store. It throws when no backup/key is available or when the key does not match. It writes local crypto state and is not a status check.
 - `restoreKeyBackup(opts?: KeyBackupRestoreOpts): Promise<KeyBackupRestoreResult>` downloads and imports keys after a matching decryption key/version is present in the crypto store. It returns `total` and `imported` counts and supports progress callbacks. It changes local crypto state. It cannot recover sessions never present in the backup.
 
-The SDK calls `checkKeyBackupAndEnable()` in the Rust crypto initialization path. As detailed in [MATRIX-BACKUP-AUTO-ENABLE-ASSESSMENT.md](MATRIX-BACKUP-AUTO-ENABLE-ASSESSMENT.md), this can reconcile local backup state and enable uploads to an existing usable backup. COVE's current recovery status call to `getKeyBackupInfo()` can also trigger that behavior before the SDK has checked. The existing behavior was not changed by this assessment.
+The SDK calls `checkKeyBackupAndEnable()` in the Rust crypto initialization path. As detailed in [MATRIX-BACKUP-AUTO-ENABLE-ASSESSMENT.md](MATRIX-BACKUP-AUTO-ENABLE-ASSESSMENT.md), this can reconcile local backup state and enable uploads to an existing usable backup. The earlier recovery status implementation also called `getKeyBackupInfo()` and could trigger that behavior; the follow-up UI correction removed that lookup. SDK initialization behavior was not changed.
 
 ## Safe implementation boundary
 
 No setup UI or mutation was added. A recovery-secret display flow cannot be considered safe until COVE can coordinate the SDK callback and the user's explicit retention confirmation around an operation that may write account data and may be interrupted. More critically, new backup creation cannot currently satisfy the requirement to never overwrite an existing backup through a documented public create-only API.
 
-The existing read-only recovery status screen remains the only COVE UI change. Existing cross-signing keys, SSSS, backups, crypto stores, room keys, login behavior, Synapse configuration, and dependency versions were not modified. No recovery credentials were generated, transmitted, stored, or logged.
+The existing recovery status screen remains diagnostic and does not inspect remote backup state. Existing cross-signing keys, SSSS, backups, crypto stores, room keys, login behavior, Synapse configuration, and dependency versions were not modified. No recovery credentials were generated, transmitted, stored, or logged.
 
 ## Required next phase before implementation
 

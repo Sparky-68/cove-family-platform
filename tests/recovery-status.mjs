@@ -10,6 +10,8 @@ assert.match(
   /async function check\(\) \{\s*setResult\(undefined\);\s*setFailed\(false\);/,
   "starting a new status check clears the previous result",
 );
+assert.match(inboxSource, /Room-key backup: Not safely inspectable/);
+assert.match(inboxSource, /Matrix SDK initialisation performs\s+automatic backup reconciliation during login/);
 const js = ts.transpile(
   source + "\nthis.inspectEncryptionRecoveryStatus = inspectEncryptionRecoveryStatus;",
   { module: ts.ModuleKind.CommonJS },
@@ -37,31 +39,21 @@ const crypto = {
   },
   async getKeyBackupInfo() {
     calls.push(["backup-info"]);
-    return { version: "hidden", algorithm: "hidden" };
+    throw new Error("getKeyBackupInfo must not be called");
   },
   async isKeyBackupTrusted(info) {
     calls.push(["backup-trust", info]);
-    return { trusted: true, matchesDecryptionKey: false };
+    throw new Error("isKeyBackupTrusted must not be called");
   },
 };
 const result = await inspect(crypto, "@test:example.org", "COVE_TEST");
 assert.equal(result.deviceVerified, true);
 assert.equal(result.crossSigning.publicKeysAvailable, true);
 assert.equal(result.secretStorageReady, true);
-assert.deepEqual(JSON.parse(JSON.stringify(result.backup)), {
-  kind: "present",
-  trusted: true,
-  matchesLocalKey: false,
-});
-assert.equal(JSON.stringify(result).includes("hidden"), false, "raw backup metadata is omitted");
-assert.equal(calls.filter(([name]) => name === "backup-trust").length, 1);
+assert.deepEqual(JSON.parse(JSON.stringify(result.backup)), { kind: "not-safely-inspectable" });
+assert.equal(calls.some(([name]) => name === "backup-info"), false, "backup metadata API is never called");
+assert.equal(calls.some(([name]) => name === "backup-trust"), false, "backup trust API is never called");
 assert.equal(calls.some(([name]) => ["bootstrap", "reset", "restore", "delete"].includes(name)), false);
-
-const noBackup = await inspect({
-  ...crypto,
-  async getKeyBackupInfo() { return null; },
-}, "@test:example.org", "COVE_TEST");
-assert.deepEqual(JSON.parse(JSON.stringify(noBackup.backup)), { kind: "missing" });
 
 for (const privateKeysCachedLocally of [
   {},

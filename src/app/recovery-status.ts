@@ -8,9 +8,7 @@ export type EncryptionRecoveryStatus = {
     privateKeysCachedLocally: boolean;
   };
   secretStorageReady: boolean;
-  backup:
-    | { kind: "missing" }
-    | { kind: "present"; trusted: boolean; matchesLocalKey: boolean };
+  backup: { kind: "not-safely-inspectable" };
 };
 
 /** Read-only SDK status. This does not prove browser store continuity or history completeness. */
@@ -19,15 +17,11 @@ export async function inspectEncryptionRecoveryStatus(
   userId: string,
   deviceId: string,
 ): Promise<EncryptionRecoveryStatus> {
-  const [device, crossSigning, secretStorage, backupInfo] = await Promise.all([
+  const [device, crossSigning, secretStorage] = await Promise.all([
     crypto.getDeviceVerificationStatus(userId, deviceId),
     crypto.getCrossSigningStatus(),
     crypto.getSecretStorageStatus(),
-    crypto.getKeyBackupInfo(),
   ]);
-  const backup = backupInfo
-    ? await crypto.isKeyBackupTrusted(backupInfo)
-    : null;
 
   return {
     deviceVerified: device?.isVerified() ?? null,
@@ -40,12 +34,6 @@ export async function inspectEncryptionRecoveryStatus(
         crossSigning.privateKeysCachedLocally.userSigningKey === true,
     },
     secretStorageReady: secretStorage.ready,
-    backup: backup
-      ? {
-          kind: "present",
-          trusted: backup.trusted,
-          matchesLocalKey: backup.matchesDecryptionKey,
-        }
-      : { kind: "missing" },
+    backup: { kind: "not-safely-inspectable" },
   };
 }

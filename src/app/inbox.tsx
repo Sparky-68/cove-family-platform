@@ -98,6 +98,11 @@ function EncryptionRecoveryStatus({
         This check only reads Matrix SDK status. It cannot prove this browser still
         has its original crypto store or that every past message can be restored.
       </p>
+      <p>
+        Room-key backup: Not safely inspectable. Matrix SDK initialisation performs
+        automatic backup reconciliation during login, so this check does not query
+        backup status.
+      </p>
       <button className="option" onClick={check} disabled={checking}>
         {checking ? "Checking…" : "Check recovery status"}
       </button>
@@ -108,13 +113,6 @@ function EncryptionRecoveryStatus({
           <p>Cross-signing public keys: {result.crossSigning.publicKeysAvailable ? "Available" : "Unavailable"}</p>
           <p>Cross-signing private keys in Secret Storage: {result.crossSigning.privateKeysInSecretStorage ? "Present" : "Not confirmed"}</p>
           <p>Secret Storage status: {result.secretStorageReady ? "Ready" : "Incomplete"}</p>
-          <p>
-            Room-key backup: {result.backup.kind === "missing" ? "Not found" : result.backup.trusted ? "Trusted" : "Untrusted"}
-            {result.backup.kind === "present" && `; local backup-key match: ${result.backup.matchesLocalKey ? "confirmed" : "not confirmed"}`}
-          </p>
-          {result.backup.kind === "present" && !result.backup.matchesLocalKey && (
-            <p>Do not reset or replace this backup. Recovery needs review.</p>
-          )}
         </div>
       )}
       <p>For missing or untrusted keys, stop and use a verified recovery process. COVE does not currently provide one.</p>

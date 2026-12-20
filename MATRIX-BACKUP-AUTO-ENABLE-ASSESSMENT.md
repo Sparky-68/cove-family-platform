@@ -12,7 +12,7 @@
 4. The check does not create or replace a server backup version. It can change local Rust crypto backup state, start or stop upload work, and upload room keys to an existing server backup. If server and local active versions differ, it switches to the currently discovered usable version and starts backup work.
 5. A missing backup does not create one. If a local active backup version is stale while the server reports no backup, SDK disables local backup. An untrusted/incompatible backup is not enabled unless the cached decryption key matches its public key; if an old version is active, SDK disables that local backup. A trusted or key-matching backup may be enabled.
 6. COVE cannot safely suppress this behavior through a supported `initRustCrypto()` option. Avoiding Rust crypto initialization would break encrypted messaging. No runtime change was made.
-7. The public `getKeyBackupInfo()` looks observational in its declaration, but its Rust implementation can call the same check-and-enable routine as a side effect. COVE's current recovery status code calls `getKeyBackupInfo()`, so that UI check is not guaranteed to be read-only.
+7. The public `getKeyBackupInfo()` looks observational in its declaration, but its Rust implementation can call the same check-and-enable routine as a side effect. The recovery status implementation at the time of the original assessment called this method; the follow-up correction removes both backup APIs from the status inspection.
 
 ## Exact COVE to SDK initialization path
 
@@ -62,7 +62,7 @@ Public pinned declarations are in `node_modules/matrix-js-sdk/lib/crypto-api/ind
 - `getKeyBackupInfo(): Promise<KeyBackupInfo | null>` is documented as returning the latest/cached information (`:540-549`). However, its Rust implementation at `rust-crypto.ts:1398-1403` calls `backupManager.getServerBackupInfo()`; `backup.ts:143-147` calls `checkKeyBackupAndEnable(false)` when it has not already checked. Therefore, this API can enable or disable local backup and start uploads. It is **not a safe read-only observer** on a fresh client.
 - `checkKeyBackupAndEnable()` explicitly fetches, checks, enables if usable, and disables otherwise (`index.d.ts:551-559`). It is not observational.
 
-`src/app/recovery-status.ts:22-30` calls `getKeyBackupInfo()` and then `isKeyBackupTrusted()`. Thus, clicking COVE's recovery status check may race with or await the constructor check, or may itself cause the check if it runs first. It cannot be described as guaranteed read-only with respect to backup state. The status view does not call `resetKeyBackup()` or `restoreKeyBackup()`.
+At the time of this assessment, `src/app/recovery-status.ts` called `getKeyBackupInfo()` and then `isKeyBackupTrusted()`, so clicking the UI could race with or await the constructor check, or itself cause the check if it ran first. The later correction removes both calls and displays “Not safely inspectable”; the current status inspection no longer invokes either method. SDK initialization itself still performs the automatic reconciliation described above. The status view does not call `resetKeyBackup()` or `restoreKeyBackup()`.
 
 There is no public Rust `CryptoApi` method found that fetches current server backup metadata without the check-and-enable behavior. Calling private SDK internals, using an undocumented client HTTP property, or adding a parallel custom endpoint is not recommended as a workaround. COVE should avoid promising a pure remote backup-status check until the SDK provides one or an approved supported Matrix API is identified.
 
@@ -75,7 +75,7 @@ Therefore, COVE cannot safely prevent the check using supported APIs in pinned 4
 ## Recommended approach
 
 1. Keep the current login and Rust crypto initialization unchanged pending an explicit product/security decision; this assessment makes no runtime changes.
-2. Update the recovery UI/docs to say its backup lookup can trigger SDK backup reconciliation, not call it read-only. If a truly read-only UI is required, display only `getActiveSessionBackupVersion()` (local active state) and clearly state that server state/trust is unknown; do not call `getKeyBackupInfo()` for that purpose.
+2. Keep the recovery UI from calling `getKeyBackupInfo()` as a status lookup. The current UI displays “Not safely inspectable” and explains initialization reconciliation. `getActiveSessionBackupVersion()` can report local active state only; it cannot establish current server state/trust.
 3. Do not call `checkKeyBackupAndEnable()` manually, `resetKeyBackup()`, backup restore, or SSSS bootstrap as an attempted fix.
 4. If automatic upload must be gated, request or adopt a supported SDK API/configuration option that separates server metadata discovery from reconciliation/enablement, then test it using disposable Synapse accounts and browser stores before integration.
 5. Test missing, trusted, untrusted, key-matching, version-mismatch, server-race and request-failure branches only against disposable accounts. This assessment deliberately did not execute them.

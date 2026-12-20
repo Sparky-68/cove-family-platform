@@ -78,7 +78,7 @@ No recovery action, native iOS work, dependency change, migration or deployment 
 
 ### Read-only recovery status update
 
-COVE now has an explicit Settings status check that reads the pinned SDK's current-device verification, cross-signing, Secret Storage and room-key-backup trust status. It does not bootstrap or reset keys, create/replace a backup, unlock SSSS, restore room keys, revoke devices, or claim local crypto-store continuity. Missing/untrusted status remains a stop condition; no recovery flow is provided. Mocked helper tests are not Matrix/Synapse or browser persistence integration evidence. Keep lifecycle login enforcement disabled.
+COVE has an explicit Settings status check for the pinned SDK's current-device verification, cross-signing and Secret Storage status. It displays room-key backup as “Not safely inspectable” and does not call SDK backup info/trust methods, because backup info lookup can invoke reconciliation. Matrix SDK initialization still performs automatic backup reconciliation during login. The UI does not bootstrap/reset keys, create/replace a backup, unlock SSSS, restore room keys, revoke devices, or claim local crypto-store continuity. Mocked helper tests are not Matrix/Synapse or browser persistence integration evidence. Keep lifecycle login enforcement disabled.
 
 
 ## Recovery implementation planning — exact dependency and API status
