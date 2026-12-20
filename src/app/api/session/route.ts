@@ -1,16 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { allowed, cookie, error, server, readSession } from "@/gateway";
+
+const DEVICE_ID_PATTERN = /^COVE_[A-F0-9]{32}$/;
+
 export async function POST(req: NextRequest) {
   if (!allowed(req) || req.headers.get("content-type") !== "application/json")
     return error();
   try {
-    const { user, password } = await req.json();
+    const { user, password, deviceId } = await req.json();
     if (
       typeof user !== "string" ||
       !/^[a-z0-9._=-]{1,64}$/.test(user) ||
       typeof password !== "string" ||
       !password ||
-      password.length > 512
+      password.length > 512 ||
+      typeof deviceId !== "string" ||
+      !DEVICE_ID_PATTERN.test(deviceId)
     )
       return error(400);
     const r = await fetch(`${server}/_matrix/client/v3/login`, {
@@ -20,13 +25,17 @@ export async function POST(req: NextRequest) {
         type: "m.login.password",
         identifier: { type: "m.id.user", user },
         password,
-        initial_device_display_name: "COVE Web · temporary",
+        device_id: deviceId,
+        initial_device_display_name: "COVE Web",
       }),
       signal: AbortSignal.timeout(12000),
       redirect: "error",
     });
     if (!r.ok) return error(r.status === 429 ? 429 : 401);
     const { user_id, device_id, access_token } = await r.json();
+    // Synapse must honour the requested ID. Never silently continue with a
+    // different device because its IndexedDB crypto store would not match.
+    if (device_id !== deviceId) return error(502);
     const res = NextResponse.json(
       { user_id, device_id },
       { headers: { "Cache-Control": "no-store" } },
