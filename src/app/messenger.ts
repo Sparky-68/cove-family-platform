@@ -35,21 +35,17 @@ export async function login(
   let r: Response;
   try {
     r = await fetch("/api/session", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ user, password }),
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user, password }),
     });
-    if (!r.ok)
-    throw Error(
-      r.status === 429
-        ? "Too many attempts. Try again later."
-        : "Sign-in failed. Check your account and server.",
-    );
-    throw Error(
-      r.status === 429
-        ? "Too many attempts. Try again later."
-        : "Sign-in failed. Check your account and server.",
-    );
+    if (!r.ok) {
+      throw Error(
+        r.status === 429
+          ? "Too many attempts. Try again later."
+          : "Sign-in failed. Check your account and server.",
+      );
+    }
   } catch (error) {
     releaseDeviceLock();
     throw error;
