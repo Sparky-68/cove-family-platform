@@ -127,7 +127,7 @@ BEGIN
             '{"source":"operator_console"}'::jsonb
         );
         RAISE EXCEPTION 'TEST_EXPECTED_DENIAL_NOT_RAISED' USING ERRCODE = 'ZX001';
-    EXCEPTION WHEN raise_exception THEN
+    EXCEPTION WHEN SQLSTATE 'P0001' THEN
         NULL;
     END;
 
@@ -143,7 +143,7 @@ BEGIN
             '{"synapse_status":"success"}'::jsonb
         );
         RAISE EXCEPTION 'TEST_EXPECTED_DENIAL_NOT_RAISED' USING ERRCODE = 'ZX001';
-    EXCEPTION WHEN raise_exception THEN
+    EXCEPTION WHEN SQLSTATE 'P0001' THEN
         NULL;
     END;
 
