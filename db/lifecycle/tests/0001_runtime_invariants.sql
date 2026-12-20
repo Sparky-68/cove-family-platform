@@ -6,7 +6,6 @@ DO $test$
 DECLARE
     v_user text := '@cove-lifecycle-test-' || replace(gen_random_uuid()::text, '-', '') || ':test.invalid';
     v_device text := 'COVE_TEST_' || upper(replace(gen_random_uuid()::text, '-', ''));
-    v_failed_device text := 'COVE_TEST_' || upper(replace(gen_random_uuid()::text, '-', ''));
     v_failed_count integer;
     v_status text;
     v_registered timestamptz;
