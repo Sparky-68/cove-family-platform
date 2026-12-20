@@ -46,7 +46,7 @@ Before any real deployment:
 1. Create a disposable PostgreSQL instance/database with the intended PostgreSQL major version.
 2. Apply the migration there with `psql -v ON_ERROR_STOP=1 -d cove_lifecycle -f db/lifecycle/migrations/0001_device_lifecycle.sql`.
 3. Inspect schema ownership, table grants, function grants, trigger definitions and role memberships.
-4. Connect as `cove_lifecycle_app`; prove SELECT/INSERT work as intended, registry identity mutation and reactivation fail, audit UPDATE/DELETE/TRUNCATE fail, and DDL/DELETE fail.
+4. Connect as `cove_lifecycle_app`; prove SELECT and the approved stored procedures work, direct table writes, registry mutation, audit mutation and DDL fail, and the revocation procedure is not executable by the general web role.
 5. Run the runtime permission/invariant checks as `cove_lifecycle_app` against the disposable database:
    `psql -v ON_ERROR_STOP=1 -d cove_lifecycle -U cove_lifecycle_app -f db/lifecycle/tests/0001_runtime_invariants.sql`.
    The script wraps all test records in a transaction and rolls them back.
@@ -65,7 +65,10 @@ Do not enable the new environment variable or change deployment configuration as
 
 - The primary key binds the canonical Matrix user ID and device ID together. Device IDs are opaque and case-sensitive; do not assume global uniqueness across Matrix users.
 - A browser-supplied device ID is only a lookup hint. Only values returned by an authenticated Synapse response may be recorded as canonical.
+- Registry rows are created only through `register_device`, which inserts the binding and registration audit event in the same transaction.
+- The general web role has no direct table-write privileges. It can append only allow-listed operational events through `append_device_event`, which locks and validates the referenced device state.
+- Revocation is implemented as a security-definer procedure, but execution is deliberately NOT granted to the general web role. A separate revocation service identity must be designed after operator authentication and authorization are implemented.
 - Registry identity fields and registration timestamp are immutable. Revocation is terminal.
 - Audit rows are append-only for the runtime role. PostgreSQL superusers and the object owner can still alter data; this is not an independently immutable external audit service.
 - `metadata` must contain only a small allow-listed set of non-secret operational fields. Never place raw request data, headers, tokens, credentials, keys, secrets or message content in it.
-- The schema does not itself prove crypto-store continuity, authenticate operators, perform Synapse device deletion, or safely distinguish first-time enrolment from lost browser storage.
+- The schema does not itself prove crypto-store continuity, authenticate operators, perform Synapse device deletion, or safely distinguish first-time enrolment from lost browser storage. The stored procedures are not yet wired into COVE; the revocation procedure intentionally has no grant to the web role.
