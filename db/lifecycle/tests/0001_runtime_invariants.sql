@@ -6,6 +6,8 @@ DO $test$
 DECLARE
     v_user text := '@cove-lifecycle-test-' || replace(gen_random_uuid()::text, '-', '') || ':test.invalid';
     v_device text := 'COVE_TEST_' || upper(replace(gen_random_uuid()::text, '-', ''));
+    v_failed_device text := 'COVE_TEST_' || upper(replace(gen_random_uuid()::text, '-', ''));
+    v_failed_count integer;
     v_status text;
     v_registered timestamptz;
     v_event_count integer;
@@ -33,6 +35,25 @@ BEGIN
 
     IF v_event_count <> 1 THEN
         RAISE EXCEPTION 'registration audit event was not written exactly once';
+    END IF;
+
+    -- If the audit insert fails, the registry insert must roll back with it.
+    BEGIN
+        PERFORM cove_lifecycle.register_device(
+            v_user, v_failed_device, 'system', repeat('x', 129), gen_random_uuid()
+        );
+        RAISE EXCEPTION 'TEST_EXPECTED_DENIAL_NOT_RAISED' USING ERRCODE = 'ZX001';
+    EXCEPTION WHEN check_violation THEN
+        NULL;
+    END;
+
+    SELECT count(*)
+      INTO v_failed_count
+      FROM cove_lifecycle.device_registry
+     WHERE matrix_user_id = v_user AND matrix_device_id = v_failed_device;
+
+    IF v_failed_count <> 0 THEN
+        RAISE EXCEPTION 'failed registration left a registry row behind';
     END IF;
 
     -- The runtime role cannot rewrite or delete the canonical binding.
