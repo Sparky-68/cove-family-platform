@@ -14,7 +14,7 @@ DECLARE
 BEGIN
     -- Registration procedure must create both the binding and its audit event.
     PERFORM cove_lifecycle.register_device(
-        v_user, v_device, 'system', NULL, gen_random_uuid()
+        v_user, v_device, gen_random_uuid()
     );
 
     SELECT status, registered_at
@@ -40,7 +40,7 @@ BEGIN
     -- If the audit insert fails, the registry insert must roll back with it.
     BEGIN
         PERFORM cove_lifecycle.register_device(
-            v_user, v_failed_device, 'system', repeat('x', 129), gen_random_uuid()
+            v_user, v_failed_device, gen_random_uuid()
         );
         RAISE EXCEPTION 'TEST_EXPECTED_DENIAL_NOT_RAISED' USING ERRCODE = 'ZX001';
     EXCEPTION WHEN check_violation THEN
@@ -110,6 +110,39 @@ BEGIN
         );
         RAISE EXCEPTION 'TEST_EXPECTED_DENIAL_NOT_RAISED' USING ERRCODE = 'ZX001';
     EXCEPTION WHEN check_violation THEN
+        NULL;
+    END;
+
+    -- The web runtime cannot forge operator identity or Synapse deletion outcomes.
+    BEGIN
+        PERFORM cove_lifecycle.append_device_event(
+            v_user,
+            v_device,
+            'login_allowed',
+            'operator',
+            'fake-admin',
+            gen_random_uuid(),
+            NULL,
+            '{"source":"operator_console"}'::jsonb
+        );
+        RAISE EXCEPTION 'TEST_EXPECTED_DENIAL_NOT_RAISED' USING ERRCODE = 'ZX001';
+    EXCEPTION WHEN raise_exception THEN
+        NULL;
+    END;
+
+    BEGIN
+        PERFORM cove_lifecycle.append_device_event(
+            v_user,
+            v_device,
+            'synapse_deletion_confirmed',
+            'system',
+            NULL,
+            gen_random_uuid(),
+            NULL,
+            '{"synapse_status":"success"}'::jsonb
+        );
+        RAISE EXCEPTION 'TEST_EXPECTED_DENIAL_NOT_RAISED' USING ERRCODE = 'ZX001';
+    EXCEPTION WHEN raise_exception THEN
         NULL;
     END;
 
