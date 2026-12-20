@@ -56,3 +56,20 @@ Deployment would add separate runtime and migration-only secret configuration, a
 **Important limitation:** this database records lifecycle policy; it does not attest browser Rust crypto IndexedDB contents, restore lost encryption keys or recover encrypted message history. The matrix-js-sdk public API limitation remains a separate release blocker. See [DEVICE-LIFECYCLE-DESIGN.md](DEVICE-LIFECYCLE-DESIGN.md) for data model, flows, race handling, failure cases, threat analysis and deployment proposal.
 
 This architecture is awaiting review. No application registry, migrations, operator endpoint or Synapse admin integration has been implemented.
+
+
+## Matrix encryption recovery — architecture proposed, not implemented
+
+The proposed recovery design uses Matrix cross-signing, Secure Secret Storage (SSSS) and signed encrypted room-key backup through the matrix-js-sdk Rust CryptoApi. It does not add a COVE key vault or custom cryptography. Cross-signing establishes account-level trust; SSSS encrypts private cross-signing keys and the backup decryption key; the homeserver stores encrypted Megolm session-key backup data. These are distinct key types and none is the Matrix login password.
+
+The SDK APIs identified include CryptoApi.bootstrapCrossSigning, bootstrapSecretStorage, createRecoveryKeyFromPassphrase, isCrossSigningReady, isSecretStorageReady, getCrossSigningStatus, getSecretStorageStatus, requestOwnUserVerification, requestDeviceVerification, crossSignDevice, checkKeyBackupAndEnable, isKeyBackupTrusted, loadSessionBackupPrivateKeyFromSecretStorage, restoreKeyBackup, resetKeyBackup, and the CryptoCallbacks.getSecretStorageKey/cacheSecretStorageKey callbacks. Verification uses VerificationRequest and Verifier APIs for SAS/QR. The SDK, not COVE, must implement key backup encryption, signature validation, upload/download and import.
+
+A recovery key/passphrase can unlock SSSS. The SDK can then restore private cross-signing keys and the backup decryption key. A new device can restore only Megolm sessions whose keys were successfully backed up or securely shared. Missing backup entries, lost backup decryption keys and keys never uploaded/shared are unrecoverable if no trusted device retains them. Password reset does not restore cryptographic keys. Device deletion does not erase keys or plaintext already copied to a lost device.
+
+The recovery key is a high-value secret: show it once, require confirmation of offline storage, never send it to COVE, persist it in browser storage, or log it. Do not automatically reset SSSS/cross-signing or replace backups after a wrong key or failed restore. Backup metadata must be trusted before enabling/importing. Recovery does not provide forward secrecy or post-compromise security.
+
+The cove_lifecycle database remains a policy registry only. It must never store cryptographic keys or claim that a registered device is cryptographically trusted. Matrix remains authoritative for cross-signing, verification, SSSS and room-key backup. A new recovery device receives a new Matrix device ID and lifecycle row; revoked IDs remain revoked.
+
+**SDK pin caveat:** package.json declares matrix-js-sdk ^45.4.0 and the inspected branch has no lockfile. Exact resolved code is therefore not pinned. Pin and verify actual 45.4.0 declarations/source before implementation. The design and API inventory are in [MATRIX-RECOVERY-ARCHITECTURE.md](MATRIX-RECOVERY-ARCHITECTURE.md).
+
+No recovery feature, native iOS work, dependency change, migration or deployment change has been made. All recovery workflows remain unimplemented and untested.
