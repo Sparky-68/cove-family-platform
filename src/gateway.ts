@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 export const cookie = "__Host-cove";
 export const server = process.env.SYNAPSE_URL;
+export const serverName = process.env.SYNAPSE_SERVER_NAME;
 export function allowed(req: NextRequest) {
   const origin = process.env.COVE_ORIGIN;
   return (

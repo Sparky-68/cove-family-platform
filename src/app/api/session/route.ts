@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { allowed, cookie, error, server, readSession } from "@/gateway";
+import { allowed, cookie, error, server, serverName, readSession } from "@/gateway";
 import { lifecycleStore } from "@/db/lifecycle";
 
 const DEVICE_ID_PATTERN = /^COVE_[A-F0-9]{32}$/;
@@ -17,10 +17,17 @@ export function createSessionPost({ lifecycle, fetchImpl, enforcementEnabled }: 
     return error();
   try {
     const { user, password, deviceId } = await req.json();
+    const matrixUserId =
+      typeof user === "string" &&
+      /^[a-z0-9._=-]{1,64}$/.test(user) &&
+      typeof serverName === "string" &&
+      /^[a-z0-9.-]{1,253}$/.test(serverName)
+        ? `@${user}:${serverName}`
+        : null;
     if (
-      typeof user !== "string" ||
-      !/^@[a-z0-9._=-]{1,64}:[a-z0-9.-]{1,253}$/.test(user) ||
-      !server || new URL(server).host !== user.slice(user.lastIndexOf(":") + 1) ||
+      !matrixUserId ||
+      !/^@[a-z0-9._=-]{1,64}:[a-z0-9.-]{1,253}$/.test(matrixUserId) ||
+      !server ||
       typeof password !== "string" ||
       !password ||
       password.length > 512 ||
@@ -34,25 +41,25 @@ export function createSessionPost({ lifecycle, fetchImpl, enforcementEnabled }: 
       const requestId = randomUUID();
       let failureCategory = "lifecycle_database_failure";
       try {
-        const state = await lifecycle.checkDevice(user, deviceId);
+        const state = await lifecycle.checkDevice(matrixUserId, deviceId);
         if (state === "revoked") {
           failureCategory = "lifecycle_audit_failure";
-          await lifecycle.recordDecision(user, deviceId, "login_denied_revoked");
+          await lifecycle.recordDecision(matrixUserId, deviceId, "login_denied_revoked");
           return error(403);
         }
         if (state === "unknown") {
           failureCategory = "lifecycle_audit_failure";
-          await lifecycle.recordUnknownDenial(user, deviceId, requestId);
+          await lifecycle.recordUnknownDenial(matrixUserId, deviceId, requestId);
           return error(403);
         }
         if (state === "mismatch") {
           failureCategory = "lifecycle_audit_failure";
-          await lifecycle.recordMismatchDenial(user, deviceId, requestId);
+          await lifecycle.recordMismatchDenial(matrixUserId, deviceId, requestId);
           return error(403);
         }
         if (state !== "active") return error(403);
         failureCategory = "lifecycle_audit_failure";
-        await lifecycle.recordDecision(user, deviceId, "login_allowed");
+        await lifecycle.recordDecision(matrixUserId, deviceId, "login_allowed");
       } catch {
         console.error(JSON.stringify({
           event: "cove_lifecycle_login_failure",
@@ -67,7 +74,7 @@ export function createSessionPost({ lifecycle, fetchImpl, enforcementEnabled }: 
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         type: "m.login.password",
-        identifier: { type: "m.id.user", user },
+        identifier: { type: "m.id.user", user: matrixUserId },
         password,
         device_id: deviceId,
         initial_device_display_name: "COVE Web",
@@ -85,7 +92,7 @@ export function createSessionPost({ lifecycle, fetchImpl, enforcementEnabled }: 
       typeof device_id !== "string" ||
       typeof access_token !== "string" ||
       !access_token ||
-      user_id !== user ||
+      user_id !== matrixUserId ||
       device_id !== deviceId
     ) {
       if (typeof access_token === "string" && access_token) {

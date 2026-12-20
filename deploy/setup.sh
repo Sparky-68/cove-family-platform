@@ -16,6 +16,7 @@ END
 cat > runtime/web.env <<END
 DATABASE_URL=postgresql://health:$probe@postgres:5432/cove
 SYNAPSE_URL=http://synapse:8008
+SYNAPSE_SERVER_NAME=$MATRIX_HOST
 COVE_ORIGIN=https://$WEB_HOST
 END
 sed "s/WEB_HOST/$WEB_HOST/g;s/MATRIX_HOST/$MATRIX_HOST/g" deploy/edge.conf > runtime/edge.conf

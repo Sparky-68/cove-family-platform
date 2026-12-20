@@ -8,11 +8,13 @@ const routeSource = fs
   .readFileSync("src/app/api/session/route.ts", "utf8")
   .replace(/import \{ NextRequest, NextResponse \} from "next\/server";/, "")
   .replace(
-    /import \{ allowed, cookie, error, server, readSession \} from "@\/gateway";/,
+    /import \{ allowed, cookie, error, server, serverName, readSession \} from "@\/gateway";/,
     "",
   )
   .replace(/import \{ lifecycleStore \} from "@\/db\/lifecycle";/, "")
   .replace("export const POST =", "const POST =");
+const inboxSource = fs.readFileSync("src/app/inbox.tsx", "utf8");
+assert.match(inboxSource, /placeholder="cove-test1"/, "login form accepts a simple username");
 const calls = { synapse: [], lifecycle: [], cookies: [] };
 let state = "active";
 let failCheck = false;
@@ -52,7 +54,8 @@ const sandbox = {
   fetch,
   allowed: () => true,
   cookie: "__Host-cove",
-  server: "https://matrix.test",
+  server: "http://synapse:8008",
+  serverName: "matrix.test",
   readSession: () => "upstream-token",
   error: (status = 403) => ({
     status,
@@ -90,7 +93,7 @@ const validReq = () => ({
           : null,
   },
   json: async () => ({
-    user: "@alex:matrix.test",
+    user: "alex",
     password: "pw",
     deviceId: "COVE_" + "A".repeat(32),
   }),
@@ -129,6 +132,55 @@ for (const deniedState of ["revoked", "unknown", "mismatch"]) {
     `${deniedState} sets no session cookie`,
   );
 }
+reset();
+const successfulLogin = await post(validReq());
+assert.equal(successfulLogin.body.user_id, "@alex:matrix.test");
+assert.equal(calls.lifecycle[0][1], "@alex:matrix.test", "lifecycle sees the canonical ID");
+assert.deepEqual(
+  JSON.parse(calls.synapse[0][1].body).identifier,
+  { type: "m.id.user", user: "@alex:matrix.test" },
+  "Synapse receives the canonical ID built from configured server name",
+);
+assert.equal(calls.cookies.length, 1);
+
+reset();
+synapseIdentity = { ...synapseIdentity, user_id: "@cove-test1:matrix.test" };
+const exampleLogin = await post({
+  ...validReq(),
+  json: async () => ({ ...await validReq().json(), user: "cove-test1" }),
+});
+assert.equal(exampleLogin.body.user_id, "@cove-test1:matrix.test");
+assert.equal(calls.lifecycle[0][1], "@cove-test1:matrix.test");
+assert.equal(
+  JSON.parse(calls.synapse[0][1].body).identifier.user,
+  "@cove-test1:matrix.test",
+);
+
+for (const invalidUser of [
+  "@alex:matrix.test",
+  "alex:matrix.test",
+  "Alex",
+  "alex/other",
+  "",
+]) {
+  reset();
+  const response = await post({
+    ...validReq(),
+    json: async () => ({ ...await validReq().json(), user: invalidUser }),
+  });
+  assert.equal(response.status, 400, `invalid username ${invalidUser} is rejected`);
+  assert.equal(calls.synapse.length, 0, "invalid username is rejected before Synapse");
+  assert.equal(calls.cookies.length, 0, "invalid username receives no session cookie");
+}
+
+reset();
+const configuredServerName = sandbox.serverName;
+sandbox.serverName = "invalid/server";
+assert.equal((await post(validReq())).status, 400, "invalid configured Matrix server name is rejected");
+assert.equal(calls.synapse.length, 0);
+assert.equal(calls.cookies.length, 0);
+sandbox.serverName = configuredServerName;
+
 reset();
 state = "revoked";
 await post(validReq());
