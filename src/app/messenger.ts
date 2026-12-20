@@ -167,6 +167,7 @@ export async function login(
     throw Error("Encrypted session unavailable.");
   }
 }
+
 export async function send(c: MatrixClient, id: string, text: string) {
   const room = c.getRoom(id);
   if (

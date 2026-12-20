@@ -289,7 +289,7 @@ export default function Inbox({ live }: { live: boolean }) {
             name="user"
             autoComplete="username"
             required
-            placeholder="Username"
+            placeholder="@username:matrix.example.org"
           />
           <input
             type="password"

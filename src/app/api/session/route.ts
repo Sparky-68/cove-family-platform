@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { allowed, cookie, error, server, readSession } from "@/gateway";
+import { lifecycleStore } from "@/db/lifecycle";
 
 const DEVICE_ID_PATTERN = /^COVE_[A-F0-9]{32}$/;
 
@@ -10,7 +11,8 @@ export async function POST(req: NextRequest) {
     const { user, password, deviceId } = await req.json();
     if (
       typeof user !== "string" ||
-      !/^[a-z0-9._=-]{1,64}$/.test(user) ||
+      !/^@[a-z0-9._=-]{1,64}:[a-z0-9.-]{1,253}$/.test(user) ||
+      !server || new URL(server).host !== user.slice(user.lastIndexOf(":") + 1) ||
       typeof password !== "string" ||
       !password ||
       password.length > 512 ||
@@ -18,6 +20,17 @@ export async function POST(req: NextRequest) {
       !DEVICE_ID_PATTERN.test(deviceId)
     )
       return error(400);
+    // This rollout gate stays off until crypto continuity and explicit
+    // enrollment have been reviewed; setting it cannot prove either property.
+    if (false) {
+      const state = await lifecycleStore.checkDevice(user, deviceId);
+      if (state === "revoked") {
+        await lifecycleStore.recordDecision(user, deviceId, "login_denied_revoked");
+        return error(403);
+      }
+      if (state !== "active") return error(403);
+      await lifecycleStore.recordDecision(user, deviceId, "login_allowed");
+    }
     const r = await fetch(`${server}/_matrix/client/v3/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -41,6 +54,7 @@ export async function POST(req: NextRequest) {
       typeof device_id !== "string" ||
       typeof access_token !== "string" ||
       !access_token ||
+      user_id !== user ||
       device_id !== deviceId
     ) {
       if (typeof access_token === "string" && access_token) {
