@@ -215,6 +215,30 @@ No Compose, setup, init, backup, restore, runtime env or running service is chan
 
 ## 8. Threat analysis
 
+### Runtime integration preparation update (2026-12-20)
+
+The application has an isolated lifecycle pool configured only from
+`COVE_LIFECYCLE_DATABASE_URL`. The login route's lifecycle gate remains
+hard-disabled pending crypto continuity and explicit enrollment review.
+Its route tests use mocked lifecycle and Synapse dependencies; they do not
+prove PostgreSQL function permissions or production enforcement.
+
+Migration 0001 supports only `login_allowed` and `login_denied_revoked` in
+`append_device_event`, and requires the referenced binding to exist in the
+matching state. It therefore cannot audit unknown-device attempts,
+account/device mismatches, or lifecycle database failures. The application
+must not write those events directly to the audit table. Those outcomes remain
+unaudited until a separately reviewed migration defines event semantics,
+guards, and grants. A failure to append an allowed/revoked decision fails the
+login closed before Synapse.
+
+The pinned matrix-js-sdk 45.4.0 public `CryptoApi.getOwnDeviceKeys()` method
+returns the current device's public Ed25519 and Curve25519 keys. Its API does
+not attest that an existing browser crypto store belongs to an expected
+registered Matrix device identity. This is not a supported continuity
+preflight; do not infer encryption continuity from registry membership or key
+availability.
+
 | Threat | Control | Residual risk |
 |---|---|---|
 | Forged/borrowed device ID | Canonical account lookup and immutable binding | Password compromise still enables account access |

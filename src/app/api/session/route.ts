@@ -4,7 +4,14 @@ import { lifecycleStore } from "@/db/lifecycle";
 
 const DEVICE_ID_PATTERN = /^COVE_[A-F0-9]{32}$/;
 
-export async function POST(req: NextRequest) {
+type SessionDependencies = {
+  lifecycle: typeof lifecycleStore;
+  fetchImpl: typeof fetch;
+  enforcementEnabled: boolean;
+};
+
+export function createSessionPost({ lifecycle, fetchImpl, enforcementEnabled }: SessionDependencies) {
+  return async function POST(req: NextRequest) {
   if (!allowed(req) || req.headers.get("content-type") !== "application/json")
     return error();
   try {
@@ -22,16 +29,16 @@ export async function POST(req: NextRequest) {
       return error(400);
     // This rollout gate stays off until crypto continuity and explicit
     // enrollment have been reviewed; setting it cannot prove either property.
-    if (false) {
-      const state = await lifecycleStore.checkDevice(user, deviceId);
+    if (enforcementEnabled) {
+      const state = await lifecycle.checkDevice(user, deviceId);
       if (state === "revoked") {
-        await lifecycleStore.recordDecision(user, deviceId, "login_denied_revoked");
+        await lifecycle.recordDecision(user, deviceId, "login_denied_revoked");
         return error(403);
       }
       if (state !== "active") return error(403);
-      await lifecycleStore.recordDecision(user, deviceId, "login_allowed");
+      await lifecycle.recordDecision(user, deviceId, "login_allowed");
     }
-    const r = await fetch(`${server}/_matrix/client/v3/login`, {
+    const r = await fetchImpl(`${server}/_matrix/client/v3/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -59,7 +66,7 @@ export async function POST(req: NextRequest) {
     ) {
       if (typeof access_token === "string" && access_token) {
         try {
-          await fetch(`${server}/_matrix/client/v3/logout`, {
+          await fetchImpl(`${server}/_matrix/client/v3/logout`, {
             method: "POST",
             headers: { Authorization: `Bearer ${access_token}` },
             signal: AbortSignal.timeout(8000),
@@ -87,7 +94,15 @@ export async function POST(req: NextRequest) {
   } catch {
     return error(503);
   }
+  };
 }
+
+export const POST = createSessionPost({
+  lifecycle: lifecycleStore,
+  fetchImpl: fetch,
+  // Crypto continuity and explicit enrollment are unresolved; remain disabled.
+  enforcementEnabled: false,
+});
 export async function DELETE(req: NextRequest) {
   if (!allowed(req)) return error();
   const token = readSession(req);

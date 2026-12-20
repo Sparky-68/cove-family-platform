@@ -6,11 +6,17 @@ export type LoginDecision = "login_allowed" | "login_denied_revoked";
 
 export interface LifecycleStore {
   checkDevice(userId: string, deviceId: string): Promise<LifecycleState>;
-  recordDecision(userId: string, deviceId: string, decision: LoginDecision): Promise<void>;
+  recordDecision(
+    userId: string,
+    deviceId: string,
+    decision: LoginDecision,
+  ): Promise<void>;
 }
 
 /** Typed, parameterized operations over the isolated lifecycle pool. */
-export function createLifecycleStore(pool: Pick<Pool, "query"> | null): LifecycleStore {
+export function createLifecycleStore(
+  pool: Pick<Pool, "query"> | null,
+): LifecycleStore {
   return {
     async checkDevice(userId, deviceId) {
       if (!pool) throw new Error("Lifecycle database is not configured");

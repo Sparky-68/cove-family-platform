@@ -1,38 +1,189 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import ts from 'typescript';
-import vm from 'node:vm';
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import ts from "typescript";
+import vm from "node:vm";
 
-const source = fs.readFileSync('src/db/lifecycle.ts', 'utf8')
-  .replace('import type { Pool } from "pg";', '')
-  .replace('import { lifecyclePool } from "@/db";', 'const lifecyclePool = mockPool;')
-  .replace('export const lifecycleStore', 'const lifecycleStore');
-const calls = [];
-let state = 'active';
-const mockPool = {
-  async query(sql, params) {
-    calls.push({ sql, params });
-    if (sql.includes('SELECT status')) return state === 'unknown' || state === 'mismatch' ? { rowCount: 0, rows: [] } : { rowCount: 1, rows: [{ status: state }] };
-    if (sql.includes('SELECT EXISTS')) return { rows: [{ bound: state === 'mismatch' }] };
-    return { rows: [] };
+const routeSource = fs
+  .readFileSync("src/app/api/session/route.ts", "utf8")
+  .replace(/import \{ NextRequest, NextResponse \} from "next\/server";/, "")
+  .replace(
+    /import \{ allowed, cookie, error, server, readSession \} from "@\/gateway";/,
+    "",
+  )
+  .replace(/import \{ lifecycleStore \} from "@\/db\/lifecycle";/, "")
+  .replace("export const POST =", "const POST =");
+const calls = { synapse: [], lifecycle: [], cookies: [] };
+let state = "active";
+let failCheck = false;
+let failAudit = false;
+let synapseIdentity = {
+  user_id: "@alex:matrix.test",
+  device_id: "COVE_" + "A".repeat(32),
+  access_token: "upstream-token",
+};
+const lifecycle = {
+  async checkDevice(user, device) {
+    calls.lifecycle.push(["check", user, device]);
+    if (failCheck) throw new Error("lifecycle unavailable");
+    return state;
+  },
+  async recordDecision(user, device, decision) {
+    calls.lifecycle.push(["audit", user, device, decision]);
+    if (failAudit) throw new Error("audit unavailable");
   },
 };
-const js = ts.transpile(source + '\nthis.lifecycleStore = lifecycleStore;', { module: ts.ModuleKind.CommonJS });
-const sandbox = { mockPool, exports: {} };
+const fetchImpl = async (url, init) => {
+  calls.synapse.push([url, init]);
+  return { ok: true, status: 200, json: async () => synapseIdentity };
+};
+const sandbox = {
+  URL,
+  AbortSignal,
+  lifecycleStore: lifecycle,
+  fetch,
+  allowed: () => true,
+  cookie: "__Host-cove",
+  server: "https://matrix.test",
+  readSession: () => "upstream-token",
+  error: (status = 403) => ({
+    status,
+    cookies: { set: (...args) => calls.cookies.push(args) },
+  }),
+  NextResponse: {
+    json: (body, options) => ({
+      body,
+      options,
+      cookies: { set: (...args) => calls.cookies.push(args) },
+    }),
+  },
+  exports: {},
+};
+const js = ts.transpile(
+  routeSource + "\nthis.createSessionPost = createSessionPost;",
+  { module: ts.ModuleKind.CommonJS },
+);
 vm.runInNewContext(js, sandbox);
-const store = sandbox.lifecycleStore;
+const post = sandbox.createSessionPost({
+  lifecycle,
+  fetchImpl,
+  enforcementEnabled: true,
+});
+const validReq = () => ({
+  headers: {
+    get: (key) =>
+      key === "content-type"
+        ? "application/json"
+        : key === "sec-fetch-site"
+          ? "same-origin"
+          : null,
+  },
+  json: async () => ({
+    user: "@alex:matrix.test",
+    password: "pw",
+    deviceId: "COVE_" + "A".repeat(32),
+  }),
+});
+const reset = () => {
+  calls.synapse.length = 0;
+  calls.lifecycle.length = 0;
+  calls.cookies.length = 0;
+  failCheck = false;
+  failAudit = false;
+  state = "active";
+  synapseIdentity = {
+    user_id: "@alex:matrix.test",
+    device_id: "COVE_" + "A".repeat(32),
+    access_token: "upstream-token",
+  };
+};
 
-assert.equal(await store.checkDevice('@alex:matrix.test', 'COVE_A'), 'active');
-assert.equal(JSON.stringify(calls[0].params), JSON.stringify(['@alex:matrix.test', 'COVE_A']));
-assert.match(calls[0].sql, /matrix_user_id = \$1 AND matrix_device_id = \$2/);
-state = 'revoked';
-assert.equal(await store.checkDevice('@alex:matrix.test', 'COVE_A'), 'revoked');
-state = 'unknown';
-assert.equal(await store.checkDevice('@alex:matrix.test', 'COVE_A'), 'unknown');
-assert.equal(calls.at(-1).params[0], 'COVE_A');
-state = 'mismatch';
-assert.equal(await store.checkDevice('@alex:matrix.test', 'COVE_A'), 'mismatch');
-await store.recordDecision('@alex:matrix.test', 'COVE_A', 'login_allowed');
-assert.match(calls.at(-1).sql, /append_device_event/);
-assert.equal(JSON.stringify(calls.at(-1).params), JSON.stringify(['@alex:matrix.test', 'COVE_A', 'login_allowed']));
-console.log('lifecycle store checks passed');
+for (const deniedState of ["revoked", "unknown", "mismatch"]) {
+  reset();
+  state = deniedState;
+  const response = await post(validReq());
+  assert.equal(response.status, 403, `${deniedState} is denied`);
+  assert.equal(
+    calls.synapse.length,
+    0,
+    `${deniedState} is denied before Synapse`,
+  );
+  assert.equal(
+    calls.cookies.length,
+    0,
+    `${deniedState} sets no session cookie`,
+  );
+}
+reset();
+state = "revoked";
+await post(validReq());
+assert.ok(
+  calls.lifecycle.some(
+    (call) => call[0] === "audit" && call[3] === "login_denied_revoked",
+  ),
+);
+reset();
+failCheck = true;
+assert.equal((await post(validReq())).status, 503);
+assert.equal(calls.synapse.length, 0);
+assert.equal(calls.cookies.length, 0);
+reset();
+failAudit = true;
+assert.equal((await post(validReq())).status, 503);
+assert.equal(calls.synapse.length, 0, "audit failure blocks Synapse login");
+assert.equal(calls.cookies.length, 0);
+reset();
+state = "active";
+synapseIdentity = { ...synapseIdentity, user_id: "@other:matrix.test" };
+assert.equal(
+  (await post(validReq())).status,
+  502,
+  "Synapse identity mismatch rejected after active lifecycle check",
+);
+assert.equal(calls.cookies.length, 0);
+assert.equal(
+  calls.synapse.length,
+  2,
+  "unexpected Synapse identity receives best-effort logout",
+);
+
+const dbSource = fs.readFileSync("src/db/lifecycle.ts", "utf8");
+assert.match(dbSource, /matrix_user_id = \$1 AND matrix_device_id = \$2/);
+assert.match(dbSource, /\[userId, deviceId\]/);
+assert.match(dbSource, /append_device_event/);
+const storeSource = dbSource
+  .replace('import type { Pool } from "pg";', "")
+  .replace(
+    'import { lifecyclePool } from "@/db";',
+    "const lifecyclePool = mockPool;",
+  )
+  .replace("export const lifecycleStore", "const lifecycleStore");
+const sqlCalls = [];
+const mockPool = {
+  async query(sql, params) {
+    sqlCalls.push({ sql, params });
+    return { rowCount: 1, rows: [{ status: "active" }] };
+  },
+};
+const storeJs = ts.transpile(
+  storeSource + "\nthis.createLifecycleStore = createLifecycleStore;",
+  { module: ts.ModuleKind.CommonJS },
+);
+const storeSandbox = { mockPool, exports: {} };
+vm.runInNewContext(storeJs, storeSandbox);
+const store = storeSandbox.createLifecycleStore(mockPool);
+await store.checkDevice(
+  "@alex': SELECT true;--:matrix.test",
+  "COVE_' OR TRUE --",
+);
+assert.equal(
+  JSON.stringify(sqlCalls[0].params),
+  JSON.stringify(["@alex': SELECT true;--:matrix.test", "COVE_' OR TRUE --"]),
+);
+assert.match(sqlCalls[0].sql, /\$1/);
+await assert.rejects(
+  storeSandbox
+    .createLifecycleStore(null)
+    .checkDevice("@alex:matrix.test", "COVE_A"),
+  /not configured/,
+);
+console.log("lifecycle session route checks passed");
