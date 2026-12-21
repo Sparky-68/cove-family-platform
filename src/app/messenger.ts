@@ -6,6 +6,7 @@ import {
   type AuthenticityState,
 } from "./authenticity";
 import { applyDeviceKeySharingPolicy } from "./device-policy";
+import { makeSecretStorageCallbacks, recoveryKeySlot } from "./recovery";
 import { VerificationRequestQueue } from "./verification-request-queue";
 export type Message = {
   id: string;
@@ -93,6 +94,10 @@ export async function login(
     accessToken: "cookie-session",
     userId: user_id,
     deviceId: device_id,
+    // Recovery key-only (owner decision 21 December 2026): the decoded
+    // recovery key enters the SDK only through getSecretStorageKey, served
+    // from session memory (src/app/recovery.ts). Never persisted anywhere.
+    cryptoCallbacks: makeSecretStorageCallbacks(recoveryKeySlot),
     });
   } catch {
     releaseDeviceLock();

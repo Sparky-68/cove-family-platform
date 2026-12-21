@@ -119,7 +119,7 @@ This GitHub repository is private and is the intended permanent project home.
 - Every security feature must be complete: implemented, tested at the honest level, documented with its residual. No half-built layers (the trap in the old P3 design: a lifecycle database, tombstones, enrollment service and operator-auth system before a single revocation worked).
 - Prefer small, focused modules — the current pattern (rate-limit ~100 lines, device-policy ~35, request-queue ~40, authenticity ~130, each with focused tests) is the target shape.
 
-**Core ten (8 complete, 2 to finish properly):**
+**Core ten (all ten complete — the security work is now frozen):**
 1. E2EE via pinned Matrix Rust SDK 45.4.0, no custom crypto — done.
 2. No plaintext sends: strict web-gateway gate + direct edge rule — done.
 3. Room keys only to verified devices (outbound fail-closed) — done.
@@ -127,9 +127,9 @@ This GitHub repository is private and is the intended permanent project home.
 5. SAS verification that cannot hang or race (timeout + startup buffering) — done.
 6. Login/session protection (strict cookie, device binding, rate limiting) — done.
 7. XSS containment (nonce-based strict CSP) — done.
-8. Regression discipline (56 tests, CI, audit gate) — done; this is how the other nine stay properly implemented.
-9. Recovery: SDK cross-signing + SSSS + key-backup flows, minimal UI (recovery key saved once, wrong key fails safe) — to finish properly.
-10. Device revocation, minimal: user deletes own device (Synapse UIA, password re-entry); lost/stolen runbook = delete device + reset that member's password with `logout_devices`. Synapse is the device registry — **no separate lifecycle database** (shape pending owner confirmation).
+8. Regression discipline (CI, audit gate) — done; this is how the other nine stay properly implemented. Suite now 77 tests / 10 modules.
+9. Recovery, key-only: SDK cross-signing + SSSS + key-backup flows behind one recovery key (shown once, stored offline, paste to unlock; wrong key fails safe) — done at mock level; staging checklist below.
+10. Device revocation, minimal: user deletes own device (Synapse UIA, password re-entry); lost/stolen runbook = delete device + reset that member's password with `logout_devices`. Synapse is the device registry — **no separate lifecycle database** (shape confirmed by owner 21 Dec) — done at mock level.
 
 **Cut from earlier plans (documented residuals, not built):** the `cove_lifecycle` database/tombstone/operator-auth design (DEVICE-LIFECYCLE-DESIGN.md retained as reference only), enrollment service and server-issued device IDs, per-room key-policy engine, further CSP/limits tuning, APNs/push hardening (separate iOS repo), MFA/passkeys (future, would replace the password as root credential).
 
@@ -139,6 +139,36 @@ This GitHub repository is private and is the intended permanent project home.
 - **Runbook documented in SECURITY.md:** remove device (tokens revoked) → if password may be compromised, admin resets the password with `logout_devices: true` → re-login and SAS re-verify. Accepted residuals recorded: deleted device IDs can be recreated by login with the old ID + password (closed operationally by password rotation), UIA failures throttled by Synapse only, password remains the root credential (MFA/passkeys frozen as future replacement).
 - **Tests:** `tests/device-revocation.test.mjs` 8/8 mock tests (auth dict shape, current-device refusal, password required, wrong-password mapping, generic failure honesty, empty id/user guards). Mock-level: the SDK call is faked; real Synapse UIA deletion remains a staging test.
 - **Validation:** revocation 8/8; typecheck and lint clean.
+
+## 2026-12-21 — Core #9: recovery (key-only), complete at mock level
+
+- **Confirmed shape (owner):** one recovery key, generated at setup, shown once
+  (re-entry confirmation before it returns to the SDK), stored offline by the
+  user; unlock = paste the key; wrong key fails safe (clear message, no resets).
+  No passphrase option, no escrow, no COVE-side key custody.
+- **Implementation:** `src/app/recovery.ts` (`setupRecovery`, `restoreRecovery`,
+  `RecoveryKeySlot` + `makeSecretStorageCallbacks`; key enters the SDK only via
+  the `getSecretStorageKey` crypto callback from session memory),
+  `src/app/recovery-panel.tsx` (Privacy panel card: setup / one-time key display
+  / restore / status), `messenger.ts` wires `cryptoCallbacks` into
+  `createClient`, `inbox.tsx` mounts the card and clears the key slot on
+  sign-out. `matrix-js-sdk` pinned exact `45.4.0`. Flow, fail-safe guarantees
+  and accepted residuals documented in SECURITY.md ("Recovery — key-only").
+- **Tests:** `tests/recovery.test.mjs` — 13/13 orchestration mock tests (setup
+  order + one-time backup creation, cancel-without-writes, no double setup,
+  restore order, wrong-key fail-safe with zero SDK calls, mid-flow mismatch →
+  wrong-key mapping, missing/untrusted backup stops, in-memory-only slot, key
+  never in errors). Whole repo 77/77 across 10 suites; typecheck 0 errors; lint
+  0 errors (3 pre-existing `<img>` warnings); `npm run build` succeeds.
+- **Staging checklist (NOT run here — no live Synapse in this sandbox):**
+  1. Device A: setup recovery (password UIA), copy key; assert SSSS account data
+     server-side and no key material in COVE logs/storage.
+  2. Fresh device B: login → paste key → assert cross-signing ready, backup
+     trusted, and known historical events from A actually decrypt (decryption is
+     decisive; restore counts alone are not proof).
+  3. Wrong key on B: clear error, nothing created/reset (compare account data
+     and `/room_keys/version` before/after).
+  4. Lost key with no remaining crypto state: history unrecoverable (expected).
 
 ## Development history and reviewed variants
 

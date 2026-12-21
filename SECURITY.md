@@ -22,6 +22,56 @@ First controls: isolated preview/live modes, closed account provisioning, restri
 4. **Block public exposure:** run a real Docker/Portainer/Umbrel rehearsal, inspect permissions and network boundaries, test supported CPU and upgrades, review logs and secrets handling, tighten CSP, validate input limits, server-side authorization and rate controls, and exercise full off-host disaster recovery, including independent client key recovery. Do not expose administrative tools. Set monitoring for failed sync, login throttling, disk exhaustion and backup failures.
 5. **Reliability:** web currently uses a live timeline with initial limit 100, not a complete searchable archive. No durable offline outbox, historical pagination, encrypted web attachments or persistent verified-device list. Temporary device accumulation needs cleanup. Direct and group receipt semantics, larger groups, time changes, long outages, concurrent sign-ins, membership rotation and sustained load need more work.
 
+## Recovery — key-only (owner decision 21 December 2026)
+
+Scope: one recovery key, generated once at setup, shown exactly once, and stored
+offline by the user. Recovery on a new device = paste the key. A wrong key fails
+safe: clear message, nothing created, nothing reset. No passphrase mode, no
+escrow, no COVE-side key custody. `src/app/recovery.ts` orchestrates; the UI is
+`src/app/recovery-panel.tsx` (Privacy panel).
+
+**Setup.** `createRecoveryKeyFromPassphrase()` (random key, no passphrase) → the
+key is displayed once with copy control and re-entry confirmation (the key
+returns to the SDK only after the user types it back) →
+`bootstrapSecretStorage({ createSecretStorageKey })` → `bootstrapCrossSigning`
+with the account password for the UIA key upload → `checkKeyBackupAndEnable()`.
+`resetKeyBackup()` runs at most once, only on confirmed first setup when the
+server has no backup at all. Cancellation before confirmation leaves the account
+completely untouched.
+
+**Restore.** `decodeRecoveryKey` (checksummed — a mistyped key fails here, before
+any SDK call) → the decoded key is served to the SDK only through the
+`getSecretStorageKey` crypto callback → `bootstrapCrossSigning()` **without any
+reset options** to recover the existing cross-signing secrets →
+`loadSessionBackupPrivateKeyFromSecretStorage()` → backup trust check
+(`trusted` and `matchesDecryptionKey`) → `restoreKeyBackup()`. A wrong key, a
+missing backup or an untrusted backup stops the flow with a distinct message;
+`resetKeyBackup()`/`deleteKeyBackupVersion()` are never called during restore
+(they would strand existing keys).
+
+**Key handling.** The decoded key lives only in an in-memory slot
+(`recoveryKeySlot`) for the active session: no localStorage, no IndexedDB, no
+cookies, no COVE routes, no logs. The slot is cleared on sign-out. The key never
+appears in error messages (tested).
+
+**Honesty label.** 13 orchestration mock tests (`tests/recovery.test.mjs`): setup
+order and one-time backup creation, cancel-without-writes, no double setup,
+restore order, wrong-key fail-safe with zero SDK calls, mid-flow mismatch mapping,
+missing/untrusted backup handling, in-memory-only key slot, key absent from
+errors. Against a live Synapse the following remain staging tests: SSSS account
+data round trip, cross-signing upload UIA (`m.login.password`), key-backup
+creation/upload, full backup restore and decryption of known events.
+
+**Accepted residuals.** Losing the recovery key while losing all devices with
+local crypto state means the account's history is unrecoverable — by design;
+there is no escrow and support cannot help. The recovery key and the account
+password are both root credentials and must be stored with care. SSSS secret
+blobs are stored server-side (encrypted with the recovery key) and the server
+can delete them (denial of service, not disclosure). Partial restores are
+reported as partial, never as complete recovery.
+
+---
+
 ## Browser device lifecycle — runbook model (owner decision 21 December 2026)
 
 The earlier proposed `cove_lifecycle` database, tombstones and operator-auth system (see DEVICE-LIFECYCLE-DESIGN.md, retained as reference) were **cut by owner decision** in favour of manageable administration: Synapse is the device registry, and revocation is a runbook.

@@ -22,6 +22,8 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { Devices } from "./devices";
+import { Recovery } from "./recovery-panel";
+import { recoveryKeySlot } from "./recovery";
 import { VerificationRequests } from "./verification-requests";
 import { sample, portraits } from "./sample";
 import { Chat, Message, login, send, time, create } from "./messenger";
@@ -178,6 +180,8 @@ export default function Inbox({ live }: { live: boolean }) {
     }
   }
   async function logout() {
+    // The decoded recovery key lives in memory only; clear it on sign-out.
+    recoveryKeySlot.clear();
     // Stop the Matrix client before attempting server-side logout. Keep the
     // account lock until the logout request has completed so another tab
     // cannot initialise the same IndexedDB crypto store during teardown.
@@ -763,7 +767,7 @@ export default function Inbox({ live }: { live: boolean }) {
                   <ShieldCheck color="#2576ed" size={38} />
                   <p>
                     {live
-                      ? "Matrix end-to-end encryption is enabled for joined conversations. Check member devices in Conversation info and use SAS verification when cross-signing is available. This temporary device cannot recover previous keys."
+                      ? "Matrix end-to-end encryption is enabled for joined conversations. Check member devices in Conversation info and use SAS verification when cross-signing is available. A recovery key stored offline restores this account's keys on a new device."
                       : "This local preview uses fictional conversations. Nothing you type is delivered or saved. Connect a self-hosted server to use encrypted messaging."}
                   </p>
                   {session && (
@@ -772,6 +776,9 @@ export default function Inbox({ live }: { live: boolean }) {
                       <br />
                       {session.key}
                     </p>
+                  )}
+                  {session && (
+                    <Recovery client={session.client} user={session.user} />
                   )}
                 </>
               )}

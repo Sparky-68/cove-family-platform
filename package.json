@@ -16,6 +16,7 @@
     "test:csp": "node --experimental-strip-types --test tests/csp.test.mjs",
     "test:edge": "node --test tests/edge-policy.test.mjs",
     "test:authenticity": "node --experimental-strip-types --test tests/authenticity.test.mjs",
+    "test:recovery": "node --test tests/recovery.test.mjs",
     "test:device-revocation": "node --experimental-strip-types --test tests/device-revocation.test.mjs",
     "audit:deps": "npm audit --audit-level=high"
   },
