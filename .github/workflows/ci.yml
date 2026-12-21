@@ -22,6 +22,11 @@ jobs:
       - run: npm run test:device-policy
       - run: npm run test:request-queue
       - run: npm run test:csp
+      - run: npm run test:edge
+      # Real nginx syntax validation of deploy/edge.conf (no deployment):
+      # renders the config with placeholder hosts and runs nginx -t only.
+      - run: sudo apt-get update && sudo apt-get install -y nginx
+      - run: bash deploy/validate-edge.sh
       # Dependency audit gate: fails on high/critical advisories. The four
       # known moderate findings in the drizzle-kit/esbuild chain are tracked
       # in SECURITY.md for a qualified dependency review and do not trip this

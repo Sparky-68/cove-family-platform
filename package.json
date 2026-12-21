@@ -14,6 +14,7 @@
     "test:device-policy": "node --experimental-strip-types --test tests/device-policy.test.mjs",
     "test:request-queue": "node --experimental-strip-types --test tests/verification-request-queue.test.mjs",
     "test:csp": "node --experimental-strip-types --test tests/csp.test.mjs",
+    "test:edge": "node --test tests/edge-policy.test.mjs",
     "audit:deps": "npm audit --audit-level=high"
   },
   "dependencies": {
