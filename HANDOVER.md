@@ -28,6 +28,16 @@ This GitHub repository is private and is the intended permanent project home.
 - Added five mock-based SAS state-machine tests. `npm run test:sas` and `npm run typecheck` passed; the production build passed with a temporary unreachable `DATABASE_URL`; lint has only the three pre-existing image warnings.
 - **Runtime limitation:** no two-device Synapse SAS flow, cross-signing bootstrap, SSSS, or key-backup recovery was exercised. Those remain release blockers; a successful build or mock test is not runtime security evidence.
 
+## 2026-12-21 — DM SAS transport investigation (live proof pending)
+
+- **Static first failing stage for the two-account DM flow:** the COVE web gateway rejected every non-encrypted room send. The pinned SDK uses an initial `m.room.message` with `msgtype: m.key.verification.request`, followed by native `m.key.verification.*` events for ready/start/accept/MAC/done/cancel. Consequently, `requestVerificationDM` cannot deliver Device A's request to Device B through `/api/matrix`. This is a code-derived finding, not a claimed live reproduction.
+- **Pinned SDK/WASM trace:** `RustSASVerifier.confirm()` sends every request returned by WASM `Sas.confirm()`, and the SDK outgoing-request processor supports `SignatureUploadRequest`. No additional `crossSignDevice` or manual trust call was added.
+- **Correction implemented:** `src/app/api/matrix/verification.ts` strictly allowlists native verification sends; the Matrix route still rejects ordinary plaintext. An incoming DM request discovered through the device list now requires the panel's explicit Accept action. No cryptography, device identity, IndexedDB, cross-signing key, SSSS, or recovery state was changed.
+- **Files changed in this pass:** `src/app/api/matrix/verification.ts`, `src/app/api/matrix/[...path]/route.ts`, `src/app/devices.tsx`, `tests/matrix-gateway.test.mjs`, `package.json`, `HANDOVER.md`, and `SECURITY.md`.
+- **Validation:** `npm run test:gateway` passed 3/3 unit tests; `npm run test:sas` passed 5/5 mock tests; typecheck passed; full lint exited 0 with only the three existing inbox image warnings; production build passed with a temporary unreachable `DATABASE_URL`.
+- **Actual two-device Synapse integration: NOT RUN.** Direct sandbox connections to `https://matrix.familychat.uk` failed during TLS setup, and no authenticated browser profiles or staging deployment access are available here. Device IDs, request delivery, acceptance, matching SAS, Done, trust, signature upload, deliberate mismatch, and post-verification encrypted messaging are therefore unknown. No success is claimed for those stages.
+- The direct Matrix edge rule blocking initial `m.room.message` remains unchanged; COVE browser traffic uses the web `/api/matrix` gateway. Cross-signing bootstrap, SSSS, encrypted backup, recovery, and recovery of incoming requests emitted before React mounts remain separate limitations requiring runtime investigation.
+
 ## Development history and reviewed variants
 
 Three distinct implementations have been discussed/reviewed. Do not merge their assumptions:

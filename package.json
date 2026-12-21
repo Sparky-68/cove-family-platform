@@ -8,6 +8,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:browser-locks": "node tests/browser-locks.mjs",
+    "test:gateway": "node --experimental-strip-types --test tests/matrix-gateway.test.mjs",
     "test:sas": "node --experimental-strip-types --test tests/sas-verification.test.mjs"
   },
   "dependencies": {

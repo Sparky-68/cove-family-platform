@@ -144,6 +144,9 @@ export function Devices({
       <SasVerificationPanel
         key={`${active.identity.user}:${active.identity.id}`}
         request={active.request}
+        // A DM lookup can discover an incoming request. Do not accept it
+        // implicitly merely because the user opened the device list.
+        autoStart={active.request.initiatedByMe}
         onDone={() => void finish(active)}
         onClose={() => setActive(undefined)}
       />
