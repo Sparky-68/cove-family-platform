@@ -8,7 +8,8 @@ command -v nginx >/dev/null || { echo "validate-edge: nginx binary required" >&2
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/logs"
-sed 's/WEB_HOST/cove.example.test/g; s/MATRIX_HOST/matrix.example.test/g' deploy/edge.conf > "$tmp/edge.conf"
+# Docker service names don't resolve outside the stack, so stand in localhost.
+sed 's/WEB_HOST/cove.example.test/g; s/MATRIX_HOST/matrix.example.test/g; s#//web:#//127.0.0.1:#g; s#//synapse:#//127.0.0.1:#g' deploy/edge.conf > "$tmp/edge.conf"
 cat > "$tmp/nginx.conf" <<END
 events {}
 pid $tmp/nginx.pid;
