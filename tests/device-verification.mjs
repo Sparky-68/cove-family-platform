@@ -47,5 +47,22 @@ assert.match(styles, /\.trust-red/);
 assert.match(styles, /\.trust-amber/);
 assert.match(styles, /\.trust-green/);
 assert.match(styles, /\.trust-grey/);
+for (const [state, color, background] of [
+  ["red", "#a62235", "#fff0f2"],
+  ["amber", "#865400", "#fff7df"],
+  ["green", "#17683c", "#eaf7ef"],
+  ["grey", "#505c68", "#f0f2f4"],
+]) {
+  const rule = styles.match(new RegExp(`\\.verify-devices-control\\.trust-${state} \\{([^}]+)\\}`))?.[1] ?? "";
+  assert.match(rule, new RegExp(`--trust-color: ${color}`), `${state} state defines its shield color`);
+  assert.match(rule, new RegExp(`background: ${background}`), `${state} state defines its button background`);
+}
+assert.match(styles, /\.verify-devices-control\.trust-green > svg/);
+assert.match(styles, /\.verify-devices-control\.trust-red > svg/);
+assert.match(styles, /\.verify-devices-control\.trust-amber > svg/);
+assert.match(styles, /\.verify-devices-control\.trust-grey > svg/);
+assert.match(styles, /stroke: var\(--trust-color\)/);
+assert.match(shield, /label: "Verified"/);
+assert.match(shield, /label: "Status unknown"/);
 
 console.log("interactive device verification safety checks passed");
