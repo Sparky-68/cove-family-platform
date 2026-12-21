@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { allowed, error, server, readSession } from "@/gateway";
-import { isNativeVerificationSend } from "../verification";
+import { isPermittedRoomSend } from "../verification";
 async function proxy(req: NextRequest) {
   const token = readSession(req);
   if (!allowed(req) || !token) return error(401);
@@ -11,12 +11,9 @@ async function proxy(req: NextRequest) {
   } catch {
     return error(400);
   }
-  if (
-    path.includes("/send/") &&
-    !path.includes("/send/m.room.encrypted/") &&
-    !isNativeVerificationSend(path, req.method, body)
-  )
-    return error();
+  // Plaintext-send gate: rejects encoded path separators and any room send
+  // that is not exactly m.room.encrypted or native verification traffic.
+  if (!isPermittedRoomSend(path, req.method, body)) return error();
   if (
     !/^\/_matrix\/client\/(versions$|(?:v3|r0|v1|unstable)\/(?:sync|rooms|keys|sendToDevice|user|devices|pushrules|account|createRoom|join|profile|room_keys|rtc|voip|capabilities|presence|org\.matrix\.[\w.]+)(?:\/|$))/.test(
       path,
