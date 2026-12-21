@@ -1,5 +1,24 @@
 import type { MatrixClient } from "matrix-js-sdk";
-import { acquireLegacyCryptoStoreLock } from "./crypto-store-lock.mjs";
+import {
+  createScopedCryptoDatabasePrefix,
+  establishScopedDeviceBinding,
+  legacyDeviceBindingKey,
+  markScopedCryptoStoreInitializing,
+  markScopedCryptoStoreReady,
+  pendingScopedDeviceBindingKey,
+  requireExistingScopedCryptoStore,
+  resolveCryptoStoreBinding,
+  resolveScopedCryptoState,
+  scopedDeviceBindingKey,
+  scopedCryptoStateKey,
+  writePendingScopedDeviceBinding,
+} from "./crypto-store-binding";
+import {
+  acquireDeviceBindingLock,
+  acquireLegacyCryptoStoreLock,
+  acquireScopedCryptoStoreLock,
+} from "./crypto-store-lock.mjs";
+import { canonicalMatrixUserId as buildCanonicalMatrixUserId } from "./matrix-user-id";
 export type Message = {
   id: string;
   from: string;
@@ -26,79 +45,166 @@ export async function login(
   password: string,
   update: (chats: Chat[]) => void,
   status: (label: string) => void,
+  registerNewDevice = false,
+  matrixServerName: string,
 ) {
   const sdk = await import("matrix-js-sdk");
-  // Existing devices all share the legacy SDK prefix. Lock before login and
-  // crypto initialisation so different accounts cannot use that store together.
   const account = user.toLowerCase();
-  const releaseDeviceLock = await acquireLegacyCryptoStoreLock(location.origin);
-  let deviceId: string;
+  const canonicalMatrixUserId = buildCanonicalMatrixUserId(user, matrixServerName);
+  if (!canonicalMatrixUserId) throw new Error("COVE could not confirm this Matrix account.");
+
+  let releaseBindingLock: (() => void) | undefined;
+  let releaseDeviceLock: (() => void) | undefined;
+  let deviceId = "";
+  let databasePrefix = "";
+  let legacyStore = false;
+  let newRegistration = false;
+  let pendingBindingJson = "";
+  let sessionConfirmed = false;
+  let c: MatrixClient | undefined;
+
   try {
-    deviceId = getStableDeviceId(account);
-  } catch {
-    releaseDeviceLock();
-    throw new Error("Browser storage is unavailable. COVE cannot safely identify this device.");
-  }
-  let r: Response;
-  try {
-    r = await fetch("/api/session", {
+    // Serialize first-device binding creation before examining or writing it.
+    releaseBindingLock = await acquireDeviceBindingLock(canonicalMatrixUserId, location.origin);
+    const resolution = resolveCryptoStoreBinding({
+      canonicalMatrixUserId,
+      legacyDeviceId: localStorage.getItem(legacyDeviceBindingKey(account)),
+      scopedBindingJson: localStorage.getItem(scopedDeviceBindingKey(canonicalMatrixUserId)),
+      pendingBindingJson: localStorage.getItem(
+        pendingScopedDeviceBindingKey(canonicalMatrixUserId),
+      ),
+    });
+
+    if (resolution.kind === "pending") {
+      throw new Error("Device setup was interrupted. Stop and seek help.");
+    }
+    if (resolution.kind === "malformed" || resolution.kind === "conflicting") {
+      throw new Error("Device storage is uncertain. Stop and seek help.");
+    }
+
+    if (resolution.kind === "legacy") {
+      if (registerNewDevice) throw new Error("This browser already has a device binding.");
+      deviceId = resolution.deviceId;
+      databasePrefix = resolution.databasePrefix;
+      legacyStore = true;
+      releaseDeviceLock = await acquireLegacyCryptoStoreLock(location.origin);
+      releaseBindingLock();
+      releaseBindingLock = undefined;
+    } else if (resolution.kind === "scoped") {
+      if (registerNewDevice) throw new Error("This browser already has a device binding.");
+      deviceId = resolution.deviceId;
+      databasePrefix = resolution.databasePrefix;
+      releaseDeviceLock = await acquireScopedCryptoStoreLock(databasePrefix, location.origin);
+      const cryptoState = resolveScopedCryptoState(
+        localStorage.getItem(scopedCryptoStateKey(canonicalMatrixUserId)),
+        canonicalMatrixUserId,
+        deviceId,
+      );
+      if (cryptoState !== "ready") {
+        throw new Error("Crypto setup was interrupted or is uncertain. Stop and seek help.");
+      }
+      try {
+        await requireExistingScopedCryptoStore(databasePrefix);
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("missing")) {
+          throw new Error("Device crypto storage is missing. Stop and seek help.");
+        }
+        throw new Error("Device crypto storage cannot be checked in this browser.");
+      }
+      releaseBindingLock();
+      releaseBindingLock = undefined;
+    } else {
+      if (!registerNewDevice) {
+        throw new Error("New browser? Confirm new-device setup first.");
+      }
+      deviceId = createNewMatrixDeviceId();
+      databasePrefix = createScopedCryptoDatabasePrefix(canonicalMatrixUserId, deviceId);
+      try {
+        pendingBindingJson = writePendingScopedDeviceBinding(
+          localStorage,
+          canonicalMatrixUserId,
+          deviceId,
+        );
+      } catch {
+        throw new Error("Device setup could not be saved. Stop and seek help.");
+      }
+      newRegistration = true;
+    }
+
+    const r = await fetch("/api/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ user, password, deviceId }),
     });
     if (!r.ok) {
-      throw Error(
+      throw new Error(
         r.status === 429
           ? "Too many attempts. Try again later."
           : "Sign-in failed. Check your account and server.",
       );
     }
-  } catch (error) {
-    releaseDeviceLock();
-    throw error;
-  }
-  let response: { user_id?: string; device_id?: string };
-  try {
-    response = await r.json();
-    if (typeof response.user_id !== "string" || response.device_id !== deviceId) {
-      throw new Error("Unexpected Matrix device identity");
+    const response = (await r.json()) as { user_id?: unknown; device_id?: unknown };
+    if (response.user_id !== canonicalMatrixUserId || response.device_id !== deviceId) {
+      throw new Error("Matrix identity did not match. Stop and seek help.");
     }
-  } catch {
-    releaseDeviceLock();
-    throw new Error("Unable to confirm this browser's Matrix device identity.");
-  }
-  const { user_id, device_id } = response as { user_id: string; device_id: string };
-  // Hold the account lock for the complete crypto client lifetime.
-  let c: MatrixClient;
-  try {
+    sessionConfirmed = true;
+
+    if (newRegistration) {
+      try {
+        establishScopedDeviceBinding(
+          localStorage,
+          canonicalMatrixUserId,
+          deviceId,
+          pendingBindingJson,
+        );
+      } catch {
+        throw new Error("Device setup could not be saved. Stop and seek help.");
+      }
+      releaseDeviceLock = await acquireScopedCryptoStoreLock(databasePrefix, location.origin);
+      try {
+        markScopedCryptoStoreInitializing(localStorage, canonicalMatrixUserId, deviceId);
+      } catch {
+        throw new Error("Crypto setup could not be saved. Stop and seek help.");
+      }
+      releaseBindingLock?.();
+      releaseBindingLock = undefined;
+    }
+
     c = sdk.createClient({
-    fetchFn: (input, init) =>
-      fetch(input, {
-        ...init,
-        headers: deviceHeaders(init?.headers, device_id),
-        credentials: "same-origin",
-      }),
-    baseUrl: location.origin + "/api/matrix",
-    accessToken: "cookie-session",
-    userId: user_id,
-    deviceId: device_id,
+      fetchFn: (input, init) =>
+        fetch(input, {
+          ...init,
+          headers: deviceHeaders(init?.headers, deviceId),
+          credentials: "same-origin",
+        }),
+      baseUrl: location.origin + "/api/matrix",
+      accessToken: "cookie-session",
+      userId: canonicalMatrixUserId,
+      deviceId,
     });
-  } catch {
-    releaseDeviceLock();
-    await fetch("/api/session", { method: "DELETE", headers: { "X-Cove-Device": device_id } });
-    throw new Error("Unable to create the encrypted session.");
-  }
-  try {
-    // In browsers, matrix-js-sdk defaults to its persistent IndexedDB Rust crypto store.
-    // Do not disable it: doing so makes this device crypto state ephemeral.
-    // Keep exactly one MatrixClient active for this IndexedDB at a time (SDK requirement).
-    await c.initRustCrypto();
+    if (c.getUserId() !== canonicalMatrixUserId || c.getDeviceId() !== deviceId) {
+      throw new Error("Matrix identity did not match. Stop and seek help.");
+    }
+    // Plain legacy bindings keep the exact existing SDK prefix. Scoped storage
+    // is used only after explicit new-device setup or for an established binding.
+    if (legacyStore) await c.initRustCrypto();
+    else await c.initRustCrypto({ cryptoDatabasePrefix: databasePrefix });
     // Fail closed: do not share room keys with unverified devices by default.
     c.getCrypto()!.globalBlacklistUnverifiedDevices = true;
     const keys = await c.getCrypto()!.getOwnDeviceKeys();
+    if (!legacyStore) {
+      if (typeof keys.ed25519 !== "string" || !keys.ed25519) {
+        throw new Error("Crypto identity could not be confirmed. Stop and seek help.");
+      }
+      try {
+        markScopedCryptoStoreReady(localStorage, canonicalMatrixUserId, deviceId);
+      } catch {
+        throw new Error("Crypto state could not be saved. Stop and seek help.");
+      }
+    }
     function refresh() {
       const chats: Chat[] = [];
-      for (const room of c.getRooms()) {
+      for (const room of c!.getRooms()) {
         const invite = room.getMyMembership() === "invite";
         if (
           !invite &&
@@ -123,7 +229,7 @@ export async function login(
             messages.push({
               id: e.getId()!,
               text,
-              from: e.getSender() === user_id ? "You" : e.getSender()!,
+              from: e.getSender() === canonicalMatrixUserId ? "You" : e.getSender()!,
               time: time(date),
               day:
                 date.toDateString() === new Date().toDateString()
@@ -155,23 +261,33 @@ export async function login(
     });
     c.on(sdk.MatrixEventEvent.Decrypted, refresh);
     await c.startClient({ initialSyncLimit: 100 });
-    return { client: c, user: user_id, device: device_id, key: keys.ed25519, release: releaseDeviceLock };
-  } catch {
+    return {
+      client: c,
+      user: canonicalMatrixUserId,
+      device: deviceId,
+      key: keys.ed25519,
+      release: releaseDeviceLock!,
+    };
+  } catch (error) {
     try {
-      c.stopClient();
+      c?.stopClient();
     } catch {
-      // The exclusive store lock must still be released if client shutdown fails.
+      // The store lock must still be released if client shutdown fails.
     }
-    releaseDeviceLock();
-    try {
-      await fetch("/api/session", {
-        method: "DELETE",
-        headers: { "X-Cove-Device": device_id },
-      });
-    } catch {
-      // A failed cleanup request must not keep this browser lock held.
+    releaseDeviceLock?.();
+    releaseBindingLock?.();
+    if (sessionConfirmed || newRegistration) {
+      try {
+        await fetch("/api/session", {
+          method: "DELETE",
+          headers: { "X-Cove-Device": deviceId },
+        });
+      } catch {
+        // A failed best-effort logout must not keep either browser lock held.
+      }
     }
-    throw Error("Encrypted session unavailable.");
+    if (error instanceof Error && error.message.length < 60) throw error;
+    throw new Error("Encrypted session unavailable.");
   }
 }
 
@@ -206,22 +322,10 @@ export async function create(c: MatrixClient, name: string, people: string[]) {
   ).room_id;
 }
 
-/**
- * The Matrix device ID is an opaque, non-secret identifier. It is stored in
- * localStorage only; passwords, access tokens and encryption keys never are.
- * Keep it per account so one browser profile can safely hold multiple users.
- */
-function getStableDeviceId(account: string): string {
-  const key = `cove.matrix.device.v1:${account}`;
-  const existing = localStorage.getItem(key);
-  if (existing) {
-    if (!/^COVE_[A-F0-9]{32}$/.test(existing)) throw new Error("Invalid stored device identifier.");
-    return existing;
-  }
+/** Generate a device ID only after explicit new-device registration is selected. */
+function createNewMatrixDeviceId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
-  const id = `COVE_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
-  localStorage.setItem(key, id);
-  return id;
+  return `COVE_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
 }
 
 function deviceHeaders(init: HeadersInit | undefined, id: string) {

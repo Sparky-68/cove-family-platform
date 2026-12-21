@@ -715,6 +715,29 @@ footer form {
   border-radius: 12px;
   margin: 7px 0;
 }
+.login .device-enrollment {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 14px 0;
+  color: #183b60;
+  font-size: 14px;
+}
+.login .device-enrollment input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+}
+.login .device-enrollment span,
+.login .device-enrollment small {
+  display: block;
+}
+.login .device-enrollment small {
+  margin-top: 5px;
+  color: #607189;
+  line-height: 1.5;
+}
 .primary {
   padding: 14px;
   border-radius: 13px;

@@ -147,7 +147,13 @@ const emojis = [
   "🏖️",
   "✨",
 ];
-export default function Inbox({ live }: { live: boolean }) {
+export default function Inbox({
+  live,
+  matrixServerName,
+}: {
+  live: boolean;
+  matrixServerName: string;
+}) {
   const [session, setSession] = useState<Awaited<ReturnType<typeof login>>>(),
     [status, setStatus] = useState("Connecting"),
     [chats, setChats] = useState<Chat[]>(live ? [] : sample),
@@ -225,6 +231,8 @@ export default function Inbox({ live }: { live: boolean }) {
           String(data.get("password")),
           setChats,
           setStatus,
+          String(data.get("registerNewDevice")) === "on",
+          matrixServerName,
         ),
       );
     } catch (err) {
@@ -365,6 +373,16 @@ export default function Inbox({ live }: { live: boolean }) {
             storage intact. If storage is cleared or the device is revoked, stop
             and use the recovery process; do not register a replacement device.
           </p>
+          <label className="device-enrollment">
+            <input type="checkbox" name="registerNewDevice" />
+            <span>
+              <strong>Set up this browser as a new Matrix device</strong>
+              <small>
+                Select only on a browser that has never signed into this account. If prior
+                browser storage was cleared, stop instead of registering a replacement.
+              </small>
+            </span>
+          </label>
           <button className="primary" disabled={busy}>
             {busy ? "Connecting…" : "Sign in"}
           </button>

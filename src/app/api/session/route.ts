@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { allowed, cookie, error, server, serverName, readSession } from "@/gateway";
 import { lifecycleStore } from "@/db/lifecycle";
+import { canonicalMatrixUserId } from "../../matrix-user-id";
 
 const DEVICE_ID_PATTERN = /^COVE_[A-F0-9]{32}$/;
 
@@ -17,13 +18,7 @@ export function createSessionPost({ lifecycle, fetchImpl, enforcementEnabled }: 
     return error();
   try {
     const { user, password, deviceId } = await req.json();
-    const matrixUserId =
-      typeof user === "string" &&
-      /^[a-z0-9._=-]{1,64}$/.test(user) &&
-      typeof serverName === "string" &&
-      /^[a-z0-9.-]{1,253}$/.test(serverName)
-        ? `@${user}:${serverName}`
-        : null;
+    const matrixUserId = canonicalMatrixUserId(user, serverName);
     if (
       !matrixUserId ||
       !/^@[a-z0-9._=-]{1,64}:[a-z0-9.-]{1,253}$/.test(matrixUserId) ||
@@ -134,6 +129,7 @@ export const POST = createSessionPost({
   // Crypto continuity and explicit enrollment are unresolved; remain disabled.
   enforcementEnabled: false,
 });
+
 export async function DELETE(req: NextRequest) {
   if (!allowed(req)) return error();
   const token = readSession(req);

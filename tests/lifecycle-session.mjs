@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 const routeSource = fs
   .readFileSync("src/app/api/session/route.ts", "utf8")
   .replace(/import \{ NextRequest, NextResponse \} from "next\/server";/, "")
+  .replace(/import \{ canonicalMatrixUserId \} from "\.\.\/\.\.\/matrix-user-id";/, "")
   .replace(
     /import \{ allowed, cookie, error, server, serverName, readSession \} from "@\/gateway";/,
     "",
@@ -57,6 +58,11 @@ const sandbox = {
   server: "http://synapse:8008",
   serverName: "matrix.test",
   readSession: () => "upstream-token",
+  canonicalMatrixUserId: (user, matrixServerName) =>
+    typeof user === "string" && /^[a-z0-9._=-]{1,64}$/.test(user) &&
+    typeof matrixServerName === "string" && /^[a-z0-9.-]{1,253}$/.test(matrixServerName)
+      ? `@${user}:${matrixServerName}`
+      : null,
   error: (status = 403) => ({
     status,
     cookies: { set: (...args) => calls.cookies.push(args) },
