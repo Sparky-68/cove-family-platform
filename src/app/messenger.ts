@@ -1,6 +1,10 @@
-import type { MatrixClient } from "matrix-js-sdk";
+import type { MatrixClient, MatrixEvent } from "matrix-js-sdk";
 import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api/CryptoEvent.js";
 import type { VerificationRequest } from "matrix-js-sdk/lib/crypto-api/verification.js";
+import {
+  authenticityFromEncryptionInfo,
+  type AuthenticityState,
+} from "./authenticity";
 import { applyDeviceKeySharingPolicy } from "./device-policy";
 import { VerificationRequestQueue } from "./verification-request-queue";
 export type Message = {
@@ -11,6 +15,8 @@ export type Message = {
   pic?: string;
   heart?: boolean;
   day?: string;
+  /** Receive-side authenticity state; absent until enrichment resolves. */
+  trust?: AuthenticityState;
 };
 export type Chat = {
   id: string;
@@ -105,8 +111,10 @@ export async function login(
       throw new Error("Unable to apply device key-sharing policy");
     }
     const keys = await c.getCrypto()!.getOwnDeviceKeys();
+    let refreshSeq = 0;
     function refresh() {
       const chats: Chat[] = [];
+      const rendered: [string, MatrixEvent][] = [];
       for (const room of c.getRooms()) {
         const invite = room.getMyMembership() === "invite";
         if (
@@ -128,7 +136,8 @@ export async function login(
                   e.getContent().msgtype === "m.text"
                 ? e.getContent().body
                 : null;
-          if (typeof text === "string")
+          if (typeof text === "string") {
+            rendered.push([e.getId()!, e]);
             messages.push({
               id: e.getId()!,
               text,
@@ -139,6 +148,7 @@ export async function login(
                   ? "Today"
                   : date.toLocaleDateString(),
             });
+          }
         }
         chats.push({
           id: room.roomId,
@@ -151,6 +161,35 @@ export async function login(
         });
       }
       update(chats);
+      // Receive-side authenticity: second pass with the SDK's read-only
+      // getEncryptionInfoForEvent(). Messages render immediately without an
+      // indicator, then gain one when the info resolves (nothing is dropped,
+      // no keys or trust state are touched). A stale pass is discarded when a
+      // newer refresh has already started.
+      const seq = ++refreshSeq;
+      if (rendered.length && c.getCrypto()) {
+        void Promise.all(
+          rendered.map(async ([id, event]) => {
+            const info = await c
+              .getCrypto()!
+              .getEncryptionInfoForEvent(event)
+              .catch(() => null);
+            return [id, info] as const;
+          }),
+        ).then((rows) => {
+          if (seq !== refreshSeq) return;
+          const infoById = new Map(rows);
+          update(
+            chats.map((chat) => ({
+              ...chat,
+              messages: chat.messages.map((m) => ({
+                ...m,
+                trust: authenticityFromEncryptionInfo(infoById.get(m.id)),
+              })),
+            })),
+          );
+        });
+      }
     }
     c.on(sdk.ClientEvent.Sync, (state) => {
       status(

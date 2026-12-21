@@ -23,6 +23,7 @@ jobs:
       - run: npm run test:request-queue
       - run: npm run test:csp
       - run: npm run test:edge
+      - run: npm run test:authenticity
       # Real nginx syntax validation of deploy/edge.conf (no deployment):
       # renders the config with placeholder hosts and runs nginx -t only.
       - run: sudo apt-get update && sudo apt-get install -y nginx

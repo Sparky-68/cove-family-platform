@@ -25,6 +25,7 @@ import { Devices } from "./devices";
 import { VerificationRequests } from "./verification-requests";
 import { sample, portraits } from "./sample";
 import { Chat, Message, login, send, time, create } from "./messenger";
+import { AuthenticityBadge } from "./authenticity";
 function Brand() {
   return (
     <div className="brand">
@@ -538,6 +539,9 @@ export default function Inbox({ live }: { live: boolean }) {
                               >
                                 {m.from}
                               </strong>
+                            )}
+                            {!mine && m.trust && (
+                              <AuthenticityBadge state={m.trust} />
                             )}
                             {m.pic && (
                               <button
