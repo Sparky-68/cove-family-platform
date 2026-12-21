@@ -12,7 +12,9 @@
     "test:sas": "node --experimental-strip-types --test tests/sas-verification.test.mjs",
     "test:rate-limit": "node --experimental-strip-types --test tests/rate-limit.test.mjs",
     "test:device-policy": "node --experimental-strip-types --test tests/device-policy.test.mjs",
-    "test:request-queue": "node --experimental-strip-types --test tests/verification-request-queue.test.mjs"
+    "test:request-queue": "node --experimental-strip-types --test tests/verification-request-queue.test.mjs",
+    "test:csp": "node --experimental-strip-types --test tests/csp.test.mjs",
+    "audit:deps": "npm audit --audit-level=high"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",

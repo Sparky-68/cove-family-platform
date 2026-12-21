@@ -13,8 +13,9 @@ const config: NextConfig = {
           "X-Content-Type-Options": "nosniff",
           "Referrer-Policy": "no-referrer",
           "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-          "Content-Security-Policy":
-            "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+          // Content-Security-Policy is generated per request in src/proxy.ts
+          // (nonce-based strict CSP; see src/csp.ts) so scripts carry fresh
+          // nonces. A static header here would duplicate it and conflict.
         }).map(([key, value]) => ({ key, value })),
       },
     ];

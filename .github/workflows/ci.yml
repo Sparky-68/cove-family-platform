@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:gateway
+      - run: npm run test:sas
+      - run: npm run test:rate-limit
+      - run: npm run test:device-policy
+      - run: npm run test:request-queue
+      - run: npm run test:csp
+      # Dependency audit gate: fails on high/critical advisories. The four
+      # known moderate findings in the drizzle-kit/esbuild chain are tracked
+      # in SECURITY.md for a qualified dependency review and do not trip this
+      # gate today.
+      - run: npm run audit:deps
