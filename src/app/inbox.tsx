@@ -22,6 +22,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { Devices } from "./devices";
+import { CryptoEvent, VerificationPhase, VerificationRequestEvent, type VerificationRequest } from "matrix-js-sdk/lib/crypto-api";
 import { sample, portraits } from "./sample";
 import { Chat, Message, login, send, time, create } from "./messenger";
 import { inspectEncryptionRecoveryStatus } from "./recovery-status";
@@ -163,6 +164,7 @@ export default function Inbox({ live }: { live: boolean }) {
     [people, choose] = useState<string[]>([]),
     [large, enlarge] = useState(false),
     [reaction, react] = useState("");
+  const [incomingVerificationCount, setIncomingVerificationCount] = useState(0);
   const scroll = useRef<HTMLDivElement>(null),
     file = useRef<HTMLInputElement>(null),
     input = useRef<HTMLInputElement>(null);
@@ -194,6 +196,40 @@ export default function Inbox({ live }: { live: boolean }) {
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [key, chat?.messages.length, mobile, large]);
+  useEffect(() => {
+    const client = session?.client;
+    const crypto = client?.getCrypto();
+    if (!client || !crypto) return;
+
+    const updateCount = () => {
+      const users = new Set(
+        client.getRooms()
+          .filter((room) => room.getMyMembership() === "join")
+          .flatMap((room) => room.getJoinedMembers().map((member) => member.userId)),
+      );
+      const pending = new Set<VerificationRequest>();
+      for (const userId of users) {
+        for (const request of crypto.getVerificationRequestsToDeviceInProgress(userId)) {
+          if (!request.initiatedByMe && request.phase === VerificationPhase.Requested) pending.add(request);
+        }
+      }
+      setIncomingVerificationCount(pending.size);
+    };
+    const trackedRequests = new Set<VerificationRequest>();
+    const onRequest = (request: VerificationRequest) => {
+      if (!request.initiatedByMe && !trackedRequests.has(request)) {
+        trackedRequests.add(request);
+        request.on(VerificationRequestEvent.Change, updateCount);
+      }
+      updateCount();
+    };
+    client.on(CryptoEvent.VerificationRequestReceived, onRequest);
+    queueMicrotask(updateCount);
+    return () => {
+      client.off(CryptoEvent.VerificationRequestReceived, onRequest);
+      for (const request of trackedRequests) request.off(VerificationRequestEvent.Change, updateCount);
+    };
+  }, [session]);
   function enter(c: Chat) {
     select(c.id);
     open(true);
@@ -512,10 +548,29 @@ export default function Inbox({ live }: { live: boolean }) {
                   </small>
                 </span>
               </button>
-              <button className="security" onClick={() => show("Privacy")}>
-                <LockKeyhole size={14} />
-                {live ? "Encrypted" : "Private preview"}
+              <button
+                className="security"
+                onClick={() => show("Privacy")}
+                aria-label={live ? "Encrypted conversation" : "Private preview"}
+              >
+                <LockKeyhole size={14} aria-hidden="true" />
+                <span>{live ? "Encrypted" : "Private preview"}</span>
               </button>
+              {live && session && (
+                <button
+                  className="verify-devices-control"
+                  onClick={() => show("Verify devices")}
+                  aria-label={`Verify devices${incomingVerificationCount ? `, ${incomingVerificationCount} incoming requests` : ""}`}
+                >
+                  <ShieldCheck aria-hidden="true" />
+                  <span>Verify devices</span>
+                  {incomingVerificationCount > 0 && (
+                    <span className="verification-badge" aria-label={`${incomingVerificationCount} incoming verification requests`}>
+                      {incomingVerificationCount}
+                    </span>
+                  )}
+                </button>
+              )}
               <button
                 aria-label="Search messages"
                 onClick={() => {
@@ -780,7 +835,8 @@ export default function Inbox({ live }: { live: boolean }) {
           {image ? (
             <img alt="Shared photo" src={image} />
           ) : (
-            <div
+              <div
+                className={panel === "Verify devices" ? "verify-dialog" : undefined}
               role="dialog"
               aria-label={panel}
               onClick={(e) => e.stopPropagation()}
@@ -791,12 +847,12 @@ export default function Inbox({ live }: { live: boolean }) {
                   <X />
                 </button>
               </div>
+              {panel === "Verify devices" && chat && session && (
+                <Devices client={session.client} people={chat.people} />
+              )}
               {panel === "Conversation info" && chat && (
                 <>
                   <h3>{chat.name}</h3>
-                  {session && (
-                    <Devices client={session.client} people={chat.people} />
-                  )}
                   {chat.people.map((n) => (
                     <div key={n} className="person">
                       <Avatar name={n} />
@@ -813,7 +869,7 @@ export default function Inbox({ live }: { live: boolean }) {
                   <ShieldCheck color="#2576ed" size={38} />
                   <p>
                     {live
-                      ? "Matrix end-to-end encryption is enabled for joined conversations. Check member devices in Conversation info. Verification is optional and local. This temporary device cannot recover previous keys."
+                      ? "Matrix end-to-end encryption is enabled for joined conversations. Use Verify devices to check and interactively verify devices. Verification is local to this account. This browser cannot currently recover previous message keys."
                       : "This local preview uses fictional conversations. Nothing you type is delivered or saved. Connect a self-hosted server to use encrypted messaging."}
                   </p>
                   {session && (

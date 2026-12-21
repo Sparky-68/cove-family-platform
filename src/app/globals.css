@@ -344,6 +344,33 @@ header button.security {
   border-radius: 40px;
   gap: 5px;
 }
+.verify-devices-control {
+  color: #245d93;
+  background: #edf5ff;
+  border: 1px solid #d7e8fb;
+  border-radius: 40px;
+  padding: 8px 12px;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.verify-devices-control > svg {
+  width: 17px;
+  height: 17px;
+}
+.verification-badge {
+  min-width: 18px;
+  height: 18px;
+  border-radius: 10px;
+  padding: 0 5px;
+  background: #c43e56;
+  color: white;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
 .security svg {
   width: 15px;
 }
@@ -579,6 +606,52 @@ footer form {
   box-shadow: 0 15px 60px #10243f24;
   overflow-wrap: anywhere;
 }
+.overlay .verify-dialog {
+  width: min(650px, 94vw);
+  max-height: min(90dvh, 900px);
+}
+.verify-panel h3 {
+  margin: 24px 0 8px;
+  color: #183b60;
+}
+.verify-device {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.verify-device p {
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+}
+.verify-device button {
+  width: auto;
+  padding: 10px 14px;
+}
+.verify-active {
+  margin: 18px 0;
+  padding: 16px;
+  border: 1px solid #cfe1f5;
+  border-radius: 16px;
+  background: #f5f9ff;
+}
+.verify-active .sas-values {
+  color: #153354;
+  font: 800 clamp(22px, 4vw, 34px) "Manrope Variable";
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+  margin: 18px 0;
+}
+.verify-active button {
+  width: 100%;
+}
+.verify-active .option {
+  border-top: 0;
+  justify-content: center;
+}
+.verify-instructions {
+  border-left: 3px solid var(--blue);
+  padding-left: 12px;
+}
 .overlay .heading {
   margin-top: 0;
 }
@@ -672,6 +745,9 @@ footer form {
     padding-inline: 9px;
   }
   .security {
+    padding: 8px;
+  }
+  .security > span {
     display: none;
   }
   header {
@@ -720,7 +796,17 @@ footer form {
   header {
     height: 69px;
     padding: 0 14px;
-    gap: 14px;
+    gap: 9px;
+  }
+  .verify-devices-control {
+    padding: 8px;
+    gap: 4px;
+  }
+  .verify-devices-control > span:not(.verification-badge) {
+    display: none;
+  }
+  .security {
+    padding: 8px;
   }
   .identity .avatar {
     width: 40px;

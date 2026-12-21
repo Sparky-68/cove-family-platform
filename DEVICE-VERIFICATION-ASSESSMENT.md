@@ -28,7 +28,7 @@ The old direct fingerprint `setDeviceVerified()` shortcut is removed. The global
 - COVE currently has no QR payload renderer/scanner. The SDK's `generateQRCode()` can return payload bytes only when the request is ready, the peer supports scanning, and local cross-signing keys are available. The observed accounts report cross-signing keys unavailable. The UI currently offers SAS and clearly states QR is unavailable.
 - The current Devices panel lists devices belonging to conversation members. It does not expose a current-account device revocation workflow. `MatrixClient.deleteDevice(deviceId, auth?)` is an own-account server operation with UIA requirements; it was not added or called. Do not confuse setting local trust to unset with server-side device revocation.
 - Cross-signing bootstrap, SSSS, recovery-key protection, backup creation/restore and new-device recovery remain unimplemented. The existing [Phase 2 assessment](PHASE-2-RECOVERY-FOUNDATION-ASSESSMENT.md) remains the separate recovery plan and no reset/overwrite is authorized.
-- The current verification API flow requires both people to be online, open the Conversation info device panel, accept the request on the target device, compare all SAS values out of band, and confirm. Keep the display instructions clear and never confirm when values differ.
+- The current verification API flow requires both people to be online. Open a conversation and use **Verify devices** in its header. The device list loads automatically; the target user accepts the request. Both users compare the SAS values out of band and confirm. Keep the display instructions clear and never confirm when values differ.
 
 ## Test status
 

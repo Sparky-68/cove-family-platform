@@ -159,49 +159,74 @@ export function Devices({ client, people }: { client: MatrixClient; people: stri
   }, [client, crypto, load, people, watchRequest]);
 
   return (
-    <>
-      <button className="option" onClick={() => void load()}>Check member devices</button>
-      <p>{status}</p>
-      {request && phase !== VerificationPhase.Done && phase !== VerificationPhase.Cancelled && (
-        <section aria-label="Device verification">
-          <p>{request.otherUserId} · {request.otherDeviceId ?? "device identity unavailable"}</p>
-          {phase === VerificationPhase.Requested && !request.initiatedByMe && (
-            <>
-              <button className="primary" onClick={() => void accept()}>Accept verification request</button>
-              <button className="option" onClick={() => void cancel()}>Reject verification request</button>
-            </>
-          )}
-          {phase === VerificationPhase.Ready && (
-            <button className="primary" onClick={() => void startSas()}>Compare SAS emojis</button>
-          )}
-          {sas && (
-            <div>
-              <p>Compare every displayed value, in order, on both devices. Confirm only if they all match.</p>
-              <p aria-label="SAS emojis">
-                {sas.sas.emoji?.map(([emoji, name]) => `${emoji} ${name}`).join(" · ") ??
-                  sas.sas.decimal?.join(" · ") ?? "No comparable SAS was provided. Cancel verification."}
-              </p>
-              {(sas.sas.emoji || sas.sas.decimal) && (
-                <button className="primary" onClick={() => void confirmSas()}>They match</button>
-              )}
-              <button className="option" onClick={() => sas.mismatch()}>They do not match</button>
-            </div>
-          )}
-          <button className="option" onClick={() => void cancel()}>Cancel verification</button>
-        </section>
-      )}
-      {devices.map((device) => (
-        <div key={device.user + device.id}>
-          <p>{device.user} · {device.id}</p>
-          <p>Ed25519 fingerprint: {device.key}</p>
-          <p>{device.verified ? "Verified on this account" : "Not verified on this account"}</p>
-          <button className="primary" onClick={() => void begin(device.user, device.id)}>
-            Start verification
-          </button>
-        </div>
-      ))}
-      <p>Verification confirms device identity; it does not establish cross-signing recovery or restore message history.</p>
-      <p>QR display and scanning are not available in this COVE UI. Use SAS verification.</p>
-    </>
+    <div className="verify-panel">
+      <p>Compare the values on both devices in person or through a separate trusted channel. Never send verification values in the conversation you are verifying.</p>
+      <button className="option" onClick={() => void load()}>Refresh device list</button>
+      <p role="status" aria-live="polite">{status}</p>
+
+      <section aria-labelledby="verified-devices-heading">
+        <h3 id="verified-devices-heading">Verified devices</h3>
+        {devices.filter((device) => device.verified).length ? devices.filter((device) => device.verified).map((device) => (
+          <div className="verify-device" key={device.user + device.id}>
+            <p>{device.user}</p>
+            <p>Device {device.id}</p>
+            <strong>Verified on this account</strong>
+          </div>
+        )) : <p>No verified devices found.</p>}
+      </section>
+
+      <section aria-labelledby="unverified-devices-heading">
+        <h3 id="unverified-devices-heading">Unverified devices</h3>
+        {devices.filter((device) => !device.verified).length ? devices.filter((device) => !device.verified).map((device) => (
+          <div className="verify-device" key={device.user + device.id}>
+            <p>{device.user}</p>
+            <p>Device {device.id}</p>
+            <strong>Not verified on this account</strong>
+            <button className="primary" onClick={() => void begin(device.user, device.id)}>Start verification</button>
+          </div>
+        )) : <p>No unverified devices found.</p>}
+      </section>
+
+      <section aria-labelledby="incoming-verification-heading">
+        <h3 id="incoming-verification-heading">Incoming requests</h3>
+        {request && !request.initiatedByMe && phase === VerificationPhase.Requested ? (
+          <div className="verify-device">
+            <p>{request.otherUserId} · device {request.otherDeviceId ?? "unknown"}</p>
+            <button className="primary" onClick={() => void accept()}>Accept request</button>
+            <button className="option" onClick={() => void cancel()}>Reject request</button>
+          </div>
+        ) : <p>No incoming requests.</p>}
+      </section>
+
+      <section aria-labelledby="active-verification-heading">
+        <h3 id="active-verification-heading">Active verification</h3>
+        {request && phase !== VerificationPhase.Done && phase !== VerificationPhase.Cancelled ? (
+          <div className="verify-active" aria-live="polite">
+            <strong>{request.otherUserId} · device {request.otherDeviceId ?? "unknown"}</strong>
+            {phase === VerificationPhase.Requested && request.initiatedByMe && <p>Request sent. Waiting for the other person to accept.</p>}
+            {phase === VerificationPhase.Ready && (
+              <>
+                <p>Both people have accepted. Either person can start the SAS comparison.</p>
+                <button className="primary" onClick={() => void startSas()}>Start SAS comparison</button>
+              </>
+            )}
+            {phase === VerificationPhase.Started && !sas && <p>Waiting for the SAS comparison to appear…</p>}
+            {sas && (
+              <>
+                <p className="verify-instructions">Compare the emojis shown on both devices. They must match exactly and appear in the same order. Only confirm if they match. Compare in person or through a separate trusted communication channel.</p>
+                <p className="sas-values" aria-label="SAS comparison values">
+                  {sas.sas.emoji?.map(([emoji]) => emoji).join("　") ?? sas.sas.decimal?.join(" · ") ?? "No comparable SAS was provided. Cancel verification."}
+                </p>
+                {(sas.sas.emoji || sas.sas.decimal) && <button className="primary" onClick={() => void confirmSas()}>The values match</button>}
+                <button className="option" onClick={() => sas.mismatch()}>The values do not match</button>
+              </>
+            )}
+            <button className="option" onClick={() => void cancel()}>Cancel verification</button>
+          </div>
+        ) : <p>No active verification.</p>}
+      </section>
+
+      <p>Verification is local to this account and device. It does not establish cross-signing recovery or restore message history. QR verification is not available in this COVE interface.</p>
+    </div>
   );
 }
