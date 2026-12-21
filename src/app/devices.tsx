@@ -75,7 +75,9 @@ export function Devices({ client, people }: { client: MatrixClient; people: stri
       if (verifier && verifierRef.current !== verifier) watchVerifier(next, verifier);
       if (next.phase === VerificationPhase.Cancelled) {
         setSas(undefined);
-        setStatus("Verification was cancelled. Device trust was not granted.");
+        setStatus(next.cancellationCode === "m.timeout"
+          ? "Verification timed out. Device trust was not granted."
+          : "Verification was cancelled or rejected. Device trust was not granted.");
       }
       if (next.phase === VerificationPhase.Done) {
         setSas(undefined);
@@ -145,6 +147,7 @@ export function Devices({ client, people }: { client: MatrixClient; people: stri
     let mounted = true;
     queueMicrotask(() => {
       if (!mounted) return;
+      void load();
       for (const userId of people) {
         for (const pending of crypto.getVerificationRequestsToDeviceInProgress(userId)) watchRequest(pending);
       }
@@ -153,7 +156,7 @@ export function Devices({ client, people }: { client: MatrixClient; people: stri
       mounted = false;
       client.off(CryptoEvent.VerificationRequestReceived, onIncoming);
     };
-  }, [client, crypto, people, watchRequest]);
+  }, [client, crypto, load, people, watchRequest]);
 
   return (
     <>
@@ -163,7 +166,10 @@ export function Devices({ client, people }: { client: MatrixClient; people: stri
         <section aria-label="Device verification">
           <p>{request.otherUserId} · {request.otherDeviceId ?? "device identity unavailable"}</p>
           {phase === VerificationPhase.Requested && !request.initiatedByMe && (
-            <button className="primary" onClick={() => void accept()}>Accept verification request</button>
+            <>
+              <button className="primary" onClick={() => void accept()}>Accept verification request</button>
+              <button className="option" onClick={() => void cancel()}>Reject verification request</button>
+            </>
           )}
           {phase === VerificationPhase.Ready && (
             <button className="primary" onClick={() => void startSas()}>Compare SAS emojis</button>
@@ -188,11 +194,10 @@ export function Devices({ client, people }: { client: MatrixClient; people: stri
         <div key={device.user + device.id}>
           <p>{device.user} · {device.id}</p>
           <p>Ed25519 fingerprint: {device.key}</p>
-          {device.verified ? <span>Verified on this account</span> : (
-            <button className="primary" onClick={() => void begin(device.user, device.id)}>
-              Request SAS verification
-            </button>
-          )}
+          <p>{device.verified ? "Verified on this account" : "Not verified on this account"}</p>
+          <button className="primary" onClick={() => void begin(device.user, device.id)}>
+            Start verification
+          </button>
         </div>
       ))}
       <p>Verification confirms device identity; it does not establish cross-signing recovery or restore message history.</p>
