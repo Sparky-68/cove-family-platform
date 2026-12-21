@@ -1,6 +1,6 @@
 # COVE Development Handover
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 ## Project purpose
 
@@ -19,7 +19,14 @@ Core requirements:
 
 This GitHub repository is private and is the intended permanent project home.
 
-**Important:** The application source has not yet been imported into this repository. The repository currently contains only the starter README. Do not assume the code in this repository is the latest application.
+**Current source baseline:** the Matrix application source from `cove-crypto-persistence-recovery-2026-12-20` at commit `8670e60d5373797d7e0c199f500b81f9dc26484c` is present on the current Arena branch. The earlier repository-status notes below are historical; use the source tree and the dated updates rather than assuming the starter-only state still applies.
+
+## 2026-12-21 — SAS verification repair
+
+- Replaced the fingerprint-only `setDeviceVerified` shortcut with Matrix SDK SAS request/verifier handling (`m.sas.v1`). The UI displays emoji or decimal SAS values and requires explicit match, mismatch, and cancellation actions.
+- Added incoming verification-request handling and post-completion trust-status checks. Another user's identity verification uses a DM flow; group-chat other-user verification requires a DM rather than changing trust implicitly.
+- Added five mock-based SAS state-machine tests. `npm run test:sas` and `npm run typecheck` passed; the production build passed with a temporary unreachable `DATABASE_URL`; lint has only the three pre-existing image warnings.
+- **Runtime limitation:** no two-device Synapse SAS flow, cross-signing bootstrap, SSSS, or key-backup recovery was exercised. Those remain release blockers; a successful build or mock test is not runtime security evidence.
 
 ## Development history and reviewed variants
 

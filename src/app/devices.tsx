@@ -1,29 +1,57 @@
+"use client";
+
 import { useState } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
+import type { VerificationRequest } from "matrix-js-sdk/lib/crypto-api/verification.js";
+import { SasVerificationPanel } from "./sas-verification-panel";
+
 type Identity = { user: string; id: string; key: string; verified: boolean };
+type ActiveVerification = {
+  request: VerificationRequest;
+  identity: Identity;
+  userVerification: boolean;
+};
+
+function verificationError(error: unknown): string {
+  if (error instanceof Error && error.message.length < 180) return error.message;
+  return "Could not start SAS verification. No trust was changed.";
+}
+
 export function Devices({
   client,
   people,
+  roomId,
+  group = false,
 }: {
   client: MatrixClient;
   people: string[];
+  /** Required for verifying another user's identity through a DM. */
+  roomId?: string;
+  group?: boolean;
 }) {
-  const [devices, set] = useState<Identity[]>([]),
-    [status, show] = useState("");
+  const [devices, set] = useState<Identity[]>([]);
+  const [status, show] = useState("");
+  const [active, setActive] = useState<ActiveVerification>();
   const crypto = client.getCrypto()!;
+  const currentUser = client.getUserId();
+
   async function load() {
     try {
       const list: Identity[] = [];
       show("Reading device keys…");
-      const users = await crypto.getUserDeviceInfo(people, true);
-      for (const [user, entries] of users)
+      // Include our own other devices as well as the people in this room.
+      const users = Array.from(
+        new Set(
+          [currentUser, ...people].filter(
+            (user): user is string => typeof user === "string",
+          ),
+        ),
+      );
+      const userDevices = await crypto.getUserDeviceInfo(users, true);
+      for (const [user, entries] of userDevices)
         for (const [id, device] of entries) {
           const key = device.getFingerprint();
-          if (
-            !key ||
-            (user === client.getUserId() && id === client.getDeviceId())
-          )
-            continue;
+          if (!key || (user === currentUser && id === client.getDeviceId())) continue;
           const verified = !!(
             await crypto.getDeviceVerificationStatus(user, id)
           )?.isVerified();
@@ -32,53 +60,122 @@ export function Devices({
       set(list);
       show(
         list.length
-          ? "Fingerprint checks create local device trust on this browser. This is not interactive SAS verification or cross-signing."
+          ? "Use SAS verification to compare both devices. Acceptance alone does not verify a device."
           : "No other devices found.",
       );
     } catch {
       show("Could not load devices.");
     }
   }
-  async function verify(d: Identity) {
-    const entered = prompt(
-      "In person, open Settings → Privacy & devices on the other device. Enter its complete Ed25519 fingerprint. Never use a value sent in chat.",
-    );
-    if (!entered) return;
+
+  async function start(identity: Identity) {
+    if (active) return;
+    if (!currentUser) {
+      show("Could not determine the signed-in Matrix user.");
+      return;
+    }
+    show("Starting SAS verification…");
     try {
-      const current = (await crypto.getUserDeviceInfo([d.user], true))
-        .get(d.user)
-        ?.get(d.id)
+      // Refresh the key before starting so a stale device list cannot select a
+      // different device after the user clicked Verify.
+      const current = (await crypto.getUserDeviceInfo([identity.user], true))
+        .get(identity.user)
+        ?.get(identity.id)
         ?.getFingerprint();
-      if (entered.replace(/\s/g, "") !== d.key || current !== d.key) {
-        show("Fingerprint mismatch. Device not verified.");
+      if (current !== identity.key) {
+        await load();
+        show("The device keys changed. Review the device list and try again.");
         return;
       }
-      await crypto.setDeviceVerified(d.user, d.id, true);
-      await load();
-    } catch {
-      show("Verification failed.");
+
+      const userVerification = identity.user !== currentUser;
+      if (!userVerification) {
+        const request = await crypto.requestDeviceVerification(
+          identity.user,
+          identity.id,
+        );
+        setActive({ request, identity, userVerification });
+        return;
+      }
+
+      // Verifying another user is an identity verification, not a licence to
+      // mark an arbitrary device trusted. The Rust SDK requires a DM room for
+      // this flow; do not use a group conversation as a substitute.
+      if (!roomId || group) {
+        show(
+          "SAS verification for another user requires a direct message. Open a DM with this user; no trust was changed.",
+        );
+        return;
+      }
+      const request =
+        crypto.findVerificationRequestDMInProgress(roomId, identity.user) ??
+        (await crypto.requestVerificationDM(identity.user, roomId));
+      setActive({ request, identity, userVerification });
+    } catch (error) {
+      show(verificationError(error));
     }
   }
+
+  async function finish(verification: ActiveVerification) {
+    const { identity, userVerification } = verification;
+    let verified = false;
+    try {
+      verified = userVerification
+        ? (await crypto.getUserVerificationStatus(identity.user)).isCrossSigningVerified()
+        : !!(await crypto.getDeviceVerificationStatus(identity.user, identity.id))
+            ?.isVerified();
+    } catch {
+      // The completion message below deliberately does not claim trust when
+      // the status cannot be read.
+    }
+    setActive(undefined);
+    await load();
+    show(
+      verified
+        ? userVerification
+          ? `${identity.user} was verified with SAS.`
+          : `Device ${identity.id} was verified with SAS.`
+        : "SAS finished, but Matrix did not mark it verified. Check the cross-signing setup; it was not trusted.",
+    );
+  }
+
+  if (active)
+    return (
+      <SasVerificationPanel
+        key={`${active.identity.user}:${active.identity.id}`}
+        request={active.request}
+        onDone={() => void finish(active)}
+        onClose={() => setActive(undefined)}
+      />
+    );
+
   return (
     <>
-      <button className="option" onClick={load}>
+      <button className="option" onClick={() => void load()}>
         Check member devices
       </button>
       <p>{status}</p>
-      {devices.map((d) => (
-        <div key={d.user + d.id}>
-          <p>
-            {d.user} · {d.id}
-          </p>
-          {d.verified ? (
-            <span>Verified</span>
-          ) : (
-            <button className="primary" onClick={() => verify(d)}>
-              Confirm fingerprint
-            </button>
-          )}
-        </div>
-      ))}
+      {devices.map((device) => {
+        const userVerification = device.user !== currentUser;
+        return (
+          <div key={`${device.user}:${device.id}`}>
+            <p>
+              {device.user} · {device.id}
+            </p>
+            {device.verified ? (
+              <span>Verified</span>
+            ) : (
+              <button
+                className="primary"
+                disabled={Boolean(active)}
+                onClick={() => void start(device)}
+              >
+                {userVerification ? "Verify user with SAS" : "Verify device with SAS"}
+              </button>
+            )}
+          </div>
+        );
+      })}
     </>
   );
 }

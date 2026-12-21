@@ -22,6 +22,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { Devices } from "./devices";
+import { VerificationRequests } from "./verification-requests";
 import { sample, portraits } from "./sample";
 import { Chat, Message, login, send, time, create } from "./messenger";
 function Brand() {
@@ -735,7 +736,12 @@ export default function Inbox({ live }: { live: boolean }) {
                 <>
                   <h3>{chat.name}</h3>
                   {session && (
-                    <Devices client={session.client} people={chat.people} />
+                    <Devices
+                      client={session.client}
+                      people={chat.people}
+                      roomId={key}
+                      group={chat.group}
+                    />
                   )}
                   {chat.people.map((n) => (
                     <div key={n} className="person">
@@ -753,7 +759,7 @@ export default function Inbox({ live }: { live: boolean }) {
                   <ShieldCheck color="#2576ed" size={38} />
                   <p>
                     {live
-                      ? "Matrix end-to-end encryption is enabled for joined conversations. Check member devices in Conversation info. Verification is optional and local. This temporary device cannot recover previous keys."
+                      ? "Matrix end-to-end encryption is enabled for joined conversations. Check member devices in Conversation info and use SAS verification when cross-signing is available. This temporary device cannot recover previous keys."
                       : "This local preview uses fictional conversations. Nothing you type is delivered or saved. Connect a self-hosted server to use encrypted messaging."}
                   </p>
                   {session && (
@@ -833,6 +839,7 @@ export default function Inbox({ live }: { live: boolean }) {
           )}
         </div>
       )}
+      {session && <VerificationRequests client={session.client} />}
     </main>
   );
 }
