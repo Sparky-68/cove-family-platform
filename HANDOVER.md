@@ -38,6 +38,13 @@ This GitHub repository is private and is the intended permanent project home.
 - **Actual two-device Synapse integration: NOT RUN.** Direct sandbox connections to `https://matrix.familychat.uk` failed during TLS setup, and no authenticated browser profiles or staging deployment access are available here. Device IDs, request delivery, acceptance, matching SAS, Done, trust, signature upload, deliberate mismatch, and post-verification encrypted messaging are therefore unknown. No success is claimed for those stages.
 - The direct Matrix edge rule blocking initial `m.room.message` remains unchanged; COVE browser traffic uses the web `/api/matrix` gateway. Cross-signing bootstrap, SSSS, encrypted backup, recovery, and recovery of incoming requests emitted before React mounts remain separate limitations requiring runtime investigation.
 
+## 2026-12-21 — Read-only deployment preflight (no deployment)
+
+- The preflight inspected only the sandbox workspace. Host: `e2b.local` (Linux); Docker CLI: unavailable; `COVE_DIR`: unset. No deployment `runtime/` directory or `runtime/web.env` was found in the workspace or standard candidate locations. The staging origin was therefore unavailable and was not read or disclosed. No credentials were accessed or printed.
+- The actual staging host, Docker context, Compose project, deployment directory, running web/edge/Synapse/PostgreSQL containers, current web image ID, and revision label **remain unidentified**. The Compose file declares project `cove`, but that does not prove the running project. The host cannot be classified as standalone staging, production, or Umbrel from this environment. `STAGING_CONFIRMED` was not set or relied upon.
+- **Proposed safeguards, not executed:** positively identify standalone staging; confirm the actual Compose project, `COVE_DIR`, and origin; save the current web image ID and a rollback tag; build exact commit `5230fb68384ed0e8b075032933409e27f375b07f` with a matching OCI revision label; verify that label; recreate only `web` after approval; run `nginx -t` before reloading edge; verify reload logs, origin response, and unchanged Synapse container ID. No database migration, Synapse change, volume change, browser-storage change, Matrix device change, or encryption-key change is proposed.
+- **Outstanding approval gate:** host identity and the current deployment state require host-side read-only confirmation and explicit approval. No build, deployment, container recreation, restart, reload, or other deployment action has taken place. This documentation update does not modify application code.
+
 ## Development history and reviewed variants
 
 Three distinct implementations have been discussed/reviewed. Do not merge their assumptions:
