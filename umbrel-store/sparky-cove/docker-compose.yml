@@ -1,0 +1,91 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: sparky-cove_edge_1
+      APP_PORT: 8082
+
+  init:
+    image: ghcr.io/sparky-68/cove-web:0.1.0
+    user: "0:0"
+    command: ["node", "deploy/umbrel-init.mjs"]
+    environment:
+      WEB_HOST: cove.familychat.uk
+      MATRIX_HOST: matrix.familychat.uk
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
+    network_mode: none
+
+  keys:
+    image: matrixdotorg/synapse:v1.167.1
+    user: "991:991"
+    entrypoint: ["python"]
+    command: ["-m", "synapse.app.homeserver", "--generate-keys", "-c", "/data/homeserver.yaml"]
+    volumes:
+      - ${APP_DATA_DIR}/data/synapse:/data
+    network_mode: none
+    depends_on:
+      init: {condition: service_completed_successfully}
+
+  postgres:
+    image: postgres:17-alpine
+    restart: on-failure
+    stop_grace_period: 1m
+    environment:
+      POSTGRES_PASSWORD_FILE: /secrets/password
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
+    volumes:
+      - ${APP_DATA_DIR}/data/postgres:/var/lib/postgresql/data
+      - ${APP_DATA_DIR}/data/pg-init:/docker-entrypoint-initdb.d:ro
+      - ${APP_DATA_DIR}/data/pg:/secrets:ro
+    networks:
+      private: {aliases: [cove-postgres]}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+      interval: 10s
+      retries: 12
+    depends_on:
+      init: {condition: service_completed_successfully}
+
+  synapse:
+    image: matrixdotorg/synapse:v1.167.1
+    restart: on-failure
+    stop_grace_period: 1m
+    volumes:
+      - ${APP_DATA_DIR}/data/synapse:/data
+    networks:
+      private: {aliases: [cove-synapse]}
+    depends_on:
+      keys: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+
+  web:
+    image: ghcr.io/sparky-68/cove-web:0.1.0
+    restart: on-failure
+    command: ["sh", "-c", "DATABASE_URL=\"$$(cat /config/database-url)\" exec node server.js"]
+    environment:
+      COVE_ORIGIN: https://cove.familychat.uk
+      SYNAPSE_URL: http://cove-synapse:8008
+    volumes:
+      - ${APP_DATA_DIR}/data/web:/config:ro
+    networks:
+      private: {aliases: [cove-web]}
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  edge:
+    image: nginx:1.29-alpine
+    restart: on-failure
+    volumes:
+      - ${APP_DATA_DIR}/data/edge:/etc/nginx/conf.d:ro
+    networks:
+      default: {}
+      private: {}
+    depends_on:
+      web: {condition: service_started}
+      synapse: {condition: service_started}
+
+networks:
+  private:
+    internal: true

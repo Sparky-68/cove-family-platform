@@ -4,6 +4,9 @@
 !src/**
 !public
 !public/**
+!deploy
+!deploy/edge.conf
+!deploy/umbrel-init.mjs
 !next.config.ts
 !postcss.config.mjs
 !tsconfig.json
