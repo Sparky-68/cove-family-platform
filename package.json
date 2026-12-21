@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test:browser-locks": "node tests/browser-locks.mjs",
     "test:gateway": "node --experimental-strip-types --test tests/matrix-gateway.test.mjs",
-    "test:sas": "node --experimental-strip-types --test tests/sas-verification.test.mjs"
+    "test:sas": "node --experimental-strip-types --test tests/sas-verification.test.mjs",
+    "test:rate-limit": "node --experimental-strip-types --test tests/rate-limit.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",

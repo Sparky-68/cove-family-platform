@@ -1,11 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
-import { allowed, cookie, error, server, readSession } from "@/gateway";
+import {
+  allowed,
+  clientIp,
+  cookie,
+  error,
+  loginAccountLimiter,
+  loginIpLimiter,
+  server,
+  readSession,
+} from "@/gateway";
 
 const DEVICE_ID_PATTERN = /^COVE_[A-F0-9]{32}$/;
 
 export async function POST(req: NextRequest) {
   if (!allowed(req) || req.headers.get("content-type") !== "application/json")
     return error();
+  // Per-IP budget first: throttles malformed floods and credential spraying
+  // across many accounts before we even parse the body.
+  const ip = clientIp(req);
+  const ipResult = loginIpLimiter.consume(ip);
+  if (ipResult.limited)
+    return error(429, { "Retry-After": String(ipResult.retryAfter) });
   try {
     const { user, password, deviceId } = await req.json();
     if (
@@ -18,6 +33,14 @@ export async function POST(req: NextRequest) {
       !DEVICE_ID_PATTERN.test(deviceId)
     )
       return error(400);
+    // Per-account budget: throttles targeted brute force on one account. The
+    // same generic 429 shape is returned regardless of whether the account
+    // exists, so the response does not reveal account existence.
+    const accountResult = loginAccountLimiter.consume(
+      `${ip}:${user.toLowerCase()}`,
+    );
+    if (accountResult.limited)
+      return error(429, { "Retry-After": String(accountResult.retryAfter) });
     const r = await fetch(`${server}/_matrix/client/v3/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
