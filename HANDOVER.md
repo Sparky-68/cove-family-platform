@@ -110,6 +110,29 @@ This GitHub repository is private and is the intended permanent project home.
 - **Verification level:** mock/unit tests + `react-dom/server` markup render + typecheck + production build. **Not claimed:** visual inspection in a live browser session with real encrypted traffic (needs staging with two devices); the sample-mode preview shows no badges because sample messages carry no encryption info.
 - **Validation:** authenticity 7/7; all suites green (gateway 12, sas 8, rate-limit 7, device-policy 4, request-queue 5, csp 6, edge 7); typecheck and lint clean; production build passes with the documented placeholder `DATABASE_URL`.
 
+## 2026-12-21 — Scope discipline: strong family privacy, manageable administration
+
+**Direction from the project owner:** do not let the security audit expand COVE into unnecessary complexity. Ten properly implemented security features beat thirty partial ones. The objective is strong family privacy with manageable administration.
+
+**Working rules from this decision:**
+- Freeze on new security features beyond the core list below. Remaining audit findings are documented as accepted residuals, not built, unless the owner adds them to the core list.
+- Every security feature must be complete: implemented, tested at the honest level, documented with its residual. No half-built layers (the trap in the old P3 design: a lifecycle database, tombstones, enrollment service and operator-auth system before a single revocation worked).
+- Prefer small, focused modules — the current pattern (rate-limit ~100 lines, device-policy ~35, request-queue ~40, authenticity ~130, each with focused tests) is the target shape.
+
+**Core ten (8 complete, 2 to finish properly):**
+1. E2EE via pinned Matrix Rust SDK 45.4.0, no custom crypto — done.
+2. No plaintext sends: strict web-gateway gate + direct edge rule — done.
+3. Room keys only to verified devices (outbound fail-closed) — done.
+4. Receive-side authenticity states (verified/unverified/unknown-unsigned) — done.
+5. SAS verification that cannot hang or race (timeout + startup buffering) — done.
+6. Login/session protection (strict cookie, device binding, rate limiting) — done.
+7. XSS containment (nonce-based strict CSP) — done.
+8. Regression discipline (56 tests, CI, audit gate) — done; this is how the other nine stay properly implemented.
+9. Recovery: SDK cross-signing + SSSS + key-backup flows, minimal UI (recovery key saved once, wrong key fails safe) — to finish properly.
+10. Device revocation, minimal: user deletes own device (Synapse UIA, password re-entry); lost/stolen runbook = delete device + reset that member's password with `logout_devices`. Synapse is the device registry — **no separate lifecycle database** (shape pending owner confirmation).
+
+**Cut from earlier plans (documented residuals, not built):** the `cove_lifecycle` database/tombstone/operator-auth design (DEVICE-LIFECYCLE-DESIGN.md retained as reference only), enrollment service and server-issued device IDs, per-room key-policy engine, further CSP/limits tuning, APNs/push hardening (separate iOS repo), MFA/passkeys (future, would replace the password as root credential).
+
 ## Development history and reviewed variants
 
 Three distinct implementations have been discussed/reviewed. Do not merge their assumptions:
