@@ -1,8 +1,17 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import http from "node:http";
+import { readFile } from "node:fs/promises";
 
-const server = http.createServer((_req, res) => {
+const lockModuleUrl = "/crypto-store-lock.mjs";
+const lockModule = await readFile(new URL("../src/app/crypto-store-lock.mjs", import.meta.url), "utf8");
+
+const server = http.createServer((req, res) => {
+  if (req.url === lockModuleUrl) {
+    res.writeHead(200, { "content-type": "text/javascript" });
+    res.end(lockModule);
+    return;
+  }
   res.writeHead(200, { "content-type": "text/html" });
   res.end("<!doctype html><title>COVE lock test</title>");
 });
@@ -16,35 +25,73 @@ try {
   const first = await context.newPage();
   const second = await context.newPage();
   await Promise.all([first.goto(origin), second.goto(origin)]);
-  const lockName = "cove-test-device-lock";
+  const lockName = await first.evaluate(async (moduleUrl) => {
+    const lock = await import(moduleUrl);
+    return lock.legacyCryptoStoreLockName(location.origin);
+  }, lockModuleUrl);
+  assert.equal(
+    lockName,
+    `cove-matrix-crypto:${origin}:legacy`,
+    "the shared legacy store lock must depend on origin, not account",
+  );
 
-  await first.evaluate((name) => new Promise((resolve) => {
-    let unlock;
-    const held = new Promise((done) => { unlock = done; });
-    window["__coveUnlock"] = unlock;
-    window["__coveLockTask"] = navigator.locks.request(
-      name, { mode: "exclusive", ifAvailable: true },
-      async (lock) => {
-        if (!lock) return false;
-        resolve(true);
-        await held;
-        return true;
-      },
-    );
-  }), lockName);
+  await first.evaluate(async (moduleUrl) => {
+    const lock = await import(moduleUrl);
+    window["__coveRelease"] = await lock.acquireLegacyCryptoStoreLock(location.origin);
+  }, lockModuleUrl);
 
-  const competing = await second.evaluate((name) =>
-    navigator.locks.request(name, { mode: "exclusive", ifAvailable: true }, (lock) => !!lock),
-  lockName);
-  assert.equal(competing, false, "second tab must not acquire the active device lock");
+  const competing = await second.evaluate(async (moduleUrl) => {
+    const lock = await import(moduleUrl);
+    try {
+      await lock.acquireLegacyCryptoStoreLock(location.origin);
+      return "acquired";
+    } catch {
+      return "blocked";
+    }
+  }, lockModuleUrl);
+  assert.equal(competing, "blocked", "a second account/tab cannot acquire the shared legacy lock");
 
-  await first.close(); // Browser releases the lock when the owning tab exits.
-  const afterClose = await second.evaluate((name) =>
-    navigator.locks.request(name, { mode: "exclusive", ifAvailable: true }, (lock) => !!lock),
-  lockName);
-  assert.equal(afterClose, true, "lock must become available after tab closure");
+  // Match the app's failed-startup cleanup path: release even if stopClient or
+  // the best-effort server logout cannot complete.
+  await first.evaluate(async (moduleUrl) => {
+    try {
+      throw new Error("simulated crypto startup failure");
+    } catch {
+      window["__coveRelease"]();
+    }
+  }, lockModuleUrl);
+  await second.evaluate(async (moduleUrl) => {
+    const lock = await import(moduleUrl);
+    window["__coveRelease"] = await lock.acquireLegacyCryptoStoreLock(location.origin);
+  }, lockModuleUrl);
 
-  console.log("Browser Web Locks exclusivity and tab-close recovery passed (Chromium only).");
+  await second.close(); // Closing the new lock owner releases the lock.
+  const afterClose = await first.evaluate(async (moduleUrl) => {
+    const lock = await import(moduleUrl);
+    const release = await lock.acquireLegacyCryptoStoreLock(location.origin);
+    release();
+    return true;
+  }, lockModuleUrl);
+  assert.equal(afterClose, true, "lock must become available after its owner tab closes");
+
+  const messenger = await readFile(new URL("../src/app/messenger.ts", import.meta.url), "utf8");
+  assert.ok(
+    messenger.indexOf("acquireLegacyCryptoStoreLock(location.origin)") <
+      messenger.indexOf('fetch("/api/session"'),
+    "lock acquisition must happen before the Matrix session request",
+  );
+  assert.ok(
+    messenger.indexOf('fetch("/api/session"') < messenger.indexOf("await c.initRustCrypto()"),
+    "lock acquisition must precede crypto initialisation",
+  );
+  assert.match(messenger, /c\.stopClient\(\);[\s\S]*?releaseDeviceLock\(\);/);
+  const inbox = await readFile(new URL("../src/app/inbox.tsx", import.meta.url), "utf8");
+  const stopPosition = inbox.indexOf("session?.client.stopClient();");
+  const logoutPosition = inbox.indexOf('await fetch("/api/session",', stopPosition);
+  const releasePosition = inbox.indexOf("session?.release();", logoutPosition);
+  assert.ok(stopPosition >= 0 && stopPosition < logoutPosition && logoutPosition < releasePosition);
+
+  console.log("Legacy Web Lock exclusivity, close recovery, and failed-startup release checks passed (Chromium only).");
 } finally {
   await browser.close();
   server.closeAllConnections();
