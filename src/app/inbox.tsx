@@ -839,7 +839,12 @@ export default function Inbox({ live }: { live: boolean }) {
           )}
         </div>
       )}
-      {session && <VerificationRequests client={session.client} />}
+      {session && (
+        <VerificationRequests
+          client={session.client}
+          queue={session.verificationQueue}
+        />
+      )}
     </main>
   );
 }

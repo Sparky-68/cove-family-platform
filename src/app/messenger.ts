@@ -1,5 +1,8 @@
 import type { MatrixClient } from "matrix-js-sdk";
+import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api/CryptoEvent.js";
+import type { VerificationRequest } from "matrix-js-sdk/lib/crypto-api/verification.js";
 import { applyDeviceKeySharingPolicy } from "./device-policy";
+import { VerificationRequestQueue } from "./verification-request-queue";
 export type Message = {
   id: string;
   from: string;
@@ -160,8 +163,22 @@ export async function login(
       refresh();
     });
     c.on(sdk.MatrixEventEvent.Decrypted, refresh);
+    // Buffer verification requests from before the React panel mounts: its
+    // own listener attaches only after the session state renders it, while
+    // the sync loop below can deliver DM requests during initial sync.
+    const verificationQueue = new VerificationRequestQueue<VerificationRequest>();
+    c.on(CryptoEvent.VerificationRequestReceived, (request: VerificationRequest) =>
+      verificationQueue.push(request),
+    );
     await c.startClient({ initialSyncLimit: 100 });
-    return { client: c, user: user_id, device: device_id, key: keys.ed25519, release: releaseDeviceLock };
+    return {
+      client: c,
+      user: user_id,
+      device: device_id,
+      key: keys.ed25519,
+      verificationQueue,
+      release: releaseDeviceLock,
+    };
   } catch {
     c.stopClient();
     releaseDeviceLock();

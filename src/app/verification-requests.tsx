@@ -8,10 +8,17 @@ import {
   type VerificationRequest,
 } from "matrix-js-sdk/lib/crypto-api/verification.js";
 import { SasVerificationPanel } from "./sas-verification-panel";
+import type { VerificationRequestQueue } from "./verification-request-queue";
 
 type IncomingRequest = { request: VerificationRequest; key: number };
 
-export function VerificationRequests({ client }: { client: MatrixClient }) {
+export function VerificationRequests({
+  client,
+  queue,
+}: {
+  client: MatrixClient;
+  queue?: VerificationRequestQueue<VerificationRequest>;
+}) {
   const [requests, setRequests] = useState<IncomingRequest[]>([]);
   const [completion, setCompletion] = useState<{
     key: number;
@@ -37,11 +44,15 @@ export function VerificationRequests({ client }: { client: MatrixClient }) {
           : [...existing, incoming],
       );
     };
+    // Requests emitted between startClient() and this mount were buffered by
+    // login(); show them now. Deduplication by request identity covers the
+    // overlap with the live subscription below.
+    for (const request of queue?.drain() ?? []) received(request);
     client.on(CryptoEvent.VerificationRequestReceived, received);
     return () => {
       client.off(CryptoEvent.VerificationRequestReceived, received);
     };
-  }, [client]);
+  }, [client, queue]);
 
   function close(incoming: IncomingRequest) {
     const { request } = incoming;

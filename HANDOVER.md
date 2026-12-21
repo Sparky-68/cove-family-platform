@@ -77,6 +77,13 @@ This GitHub repository is private and is the intended permanent project home.
 - **Tests:** `tests/sas-verification.test.mjs` 5 → 8 mock tests: hung request times out with a single terminal error and cancels the SDK flow with `m.timeout`; stalled verifier after ShowSas times out; fast completion unaffected by the deadline (no spurious cancel). Mock-level only — no live two-device run.
 - **Validation:** typecheck clean; sas 8/8, gateway 12/12, rate-limit 7/7, device-policy 4/4; lint 0 errors.
 
+## 2026-12-21 — P6b incoming-verification startup race closed (mock tests)
+
+- **Race closed:** `VerificationRequests` subscribed to `VerificationRequestReceived` only in its mount effect, but `login()` calls `startClient()` before the session state renders the panel — DM requests discovered during initial sync were emitted into the gap and never shown. This was the documented "incoming requests emitted before React mounts" limitation.
+- **Fix:** new `src/app/verification-request-queue.ts` (dependency-free buffer with identity dedupe). `messenger.login()` attaches the buffering listener **before** `startClient()` and returns the queue with the session; `verification-requests.tsx` drains it on mount and merges with its live subscription (identity dedupe covers the overlap); `inbox.tsx` threads the queue through. Re-pushed requests after a drain never resurface.
+- **Tests:** new `tests/verification-request-queue.test.mjs` — 5 mock tests (arrival order, identity dedupe, distinct-object separation, no resurfacing after drain, empty drain). Mock-level only; the end-to-end startup ordering is verified by code inspection and the production build — no live two-device run.
+- **Validation:** typecheck clean; request-queue 5/5, sas 8/8, gateway 12/12, rate-limit 7/7, device-policy 4/4; lint 0 errors; production build passes with the documented placeholder `DATABASE_URL`.
+
 ## Development history and reviewed variants
 
 Three distinct implementations have been discussed/reviewed. Do not merge their assumptions:
