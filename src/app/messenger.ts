@@ -1,4 +1,5 @@
 import type { MatrixClient } from "matrix-js-sdk";
+import { applyDeviceKeySharingPolicy } from "./device-policy";
 export type Message = {
   id: string;
   from: string;
@@ -95,7 +96,11 @@ export async function login(
     // Keep exactly one MatrixClient active for this IndexedDB at a time (SDK requirement).
     await c.initRustCrypto();
     // Fail closed: do not share room keys with unverified devices by default.
-    c.getCrypto()!.globalBlacklistUnverifiedDevices = true;
+    // Applied before startClient() so no outbound room-key event can ever
+    // observe the SDK default (sharing enabled). See src/app/device-policy.ts.
+    if (!applyDeviceKeySharingPolicy(c.getCrypto()!)) {
+      throw new Error("Unable to apply device key-sharing policy");
+    }
     const keys = await c.getCrypto()!.getOwnDeviceKeys();
     function refresh() {
       const chats: Chat[] = [];

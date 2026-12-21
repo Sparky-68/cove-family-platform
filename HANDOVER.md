@@ -63,6 +63,13 @@ This GitHub repository is private and is the intended permanent project home.
 - **Residuals, not claimed closed:** a session-compromised sender can still encode limited data in user-ID-shaped fields (`to`/body prefix) of a fake request, and `m.key.verification.cancel` `reason` remains free text — clients render these only as verification metadata, not message text; full script compromise already has broader egress (CSP `connect-src https:`). Two-device Synapse SAS DM delivery through the hardened gate **remains an integration test to run against staging** — unit tests prove gate behaviour only.
 - **Validation:** typecheck clean; gateway 12/12, sas 5/5, rate-limit 7/7; lint 0 errors (three pre-existing inbox `<img>` warnings); production build passed with the documented temporary unreachable `DATABASE_URL`.
 
+## 2026-12-21 — P2 unverified-device key-sharing policy (mock tests)
+
+- **Decision recorded:** COVE uses the SDK's GLOBAL `globalBlacklistUnverifiedDevices` flag only — every room inherits the fail-closed default (no room keys to unverified devices); per-room overrides are deliberately not set, so sharing behaviour stays consistent as membership changes. The flag is applied immediately after `initRustCrypto()` and before `startClient()` (verified call order in `messenger.ts`: init at line ~96, policy before sync start at line ~158) so no outbound room-key event can observe the SDK default (`false`).
+- **Implementation:** new `src/app/device-policy.ts` with `applyDeviceKeySharingPolicy(crypto)` — sets the flag and reads it back, throwing in `messenger.ts` if the write did not take effect (a future SDK that silently drops the write fails loudly instead of sharing keys).
+- **Tests:** new `tests/device-policy.test.mjs` — 4 mock tests (write + read-back, idempotence, dropped-write detection, no side effects). Mock-level only: per-room enforcement for every existing room and outbound room-key events remains an integration test requiring a second Synapse device and is **not claimed verified**.
+- **Validation:** typecheck clean; gateway 12/12, sas 5/5, rate-limit 7/7, device-policy 4/4; lint 0 errors (three pre-existing warnings).
+
 ## Development history and reviewed variants
 
 Three distinct implementations have been discussed/reviewed. Do not merge their assumptions:
