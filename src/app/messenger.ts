@@ -1,0 +1,254 @@
+import type { MatrixClient } from "matrix-js-sdk";
+export type Message = {
+  id: string;
+  from: string;
+  text: string;
+  time: string;
+  pic?: string;
+  heart?: boolean;
+  day?: string;
+};
+export type Chat = {
+  id: string;
+  name: string;
+  people: string[];
+  messages: Message[];
+  unread: number;
+  avatar?: string;
+  invite?: boolean;
+  group?: boolean;
+};
+export const time = (date = new Date()) =>
+  date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+export async function login(
+  user: string,
+  password: string,
+  update: (chats: Chat[]) => void,
+  status: (label: string) => void,
+) {
+  const sdk = await import("matrix-js-sdk");
+  // Acquire before issuing login: each Matrix login can create a new device,
+  // so the lock must be account-scoped rather than based on the returned ID.
+  const account = user.toLowerCase();
+  const releaseDeviceLock = await acquireDeviceLock(
+    `cove-matrix-crypto:${location.origin}:${account}`,
+  );
+  let deviceId: string;
+  try {
+    deviceId = getStableDeviceId(account);
+  } catch {
+    releaseDeviceLock();
+    throw new Error("Browser storage is unavailable. COVE cannot safely identify this device.");
+  }
+  let r: Response;
+  try {
+    r = await fetch("/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user, password, deviceId }),
+    });
+    if (!r.ok) {
+      throw Error(
+        r.status === 429
+          ? "Too many attempts. Try again later."
+          : "Sign-in failed. Check your account and server.",
+      );
+    }
+  } catch (error) {
+    releaseDeviceLock();
+    throw error;
+  }
+  let response: { user_id?: string; device_id?: string };
+  try {
+    response = await r.json();
+    if (typeof response.user_id !== "string" || response.device_id !== deviceId) {
+      throw new Error("Unexpected Matrix device identity");
+    }
+  } catch {
+    releaseDeviceLock();
+    throw new Error("Unable to confirm this browser's Matrix device identity.");
+  }
+  const { user_id, device_id } = response as { user_id: string; device_id: string };
+  // Hold the account lock for the complete crypto client lifetime.
+  let c: MatrixClient;
+  try {
+    c = sdk.createClient({
+    fetchFn: (input, init) =>
+      fetch(input, {
+        ...init,
+        headers: deviceHeaders(init?.headers, device_id),
+        credentials: "same-origin",
+      }),
+    baseUrl: location.origin + "/api/matrix",
+    accessToken: "cookie-session",
+    userId: user_id,
+    deviceId: device_id,
+    });
+  } catch {
+    releaseDeviceLock();
+    await fetch("/api/session", { method: "DELETE", headers: { "X-Cove-Device": device_id } });
+    throw new Error("Unable to create the encrypted session.");
+  }
+  try {
+    // In browsers, matrix-js-sdk defaults to its persistent IndexedDB Rust crypto store.
+    // Do not disable it: doing so makes this device crypto state ephemeral.
+    // Keep exactly one MatrixClient active for this IndexedDB at a time (SDK requirement).
+    await c.initRustCrypto();
+    // Fail closed: do not share room keys with unverified devices by default.
+    c.getCrypto()!.globalBlacklistUnverifiedDevices = true;
+    const keys = await c.getCrypto()!.getOwnDeviceKeys();
+    function refresh() {
+      const chats: Chat[] = [];
+      for (const room of c.getRooms()) {
+        const invite = room.getMyMembership() === "invite";
+        if (
+          !invite &&
+          (room.getMyMembership() !== "join" ||
+            room.currentState
+              .getStateEvents(sdk.EventType.RoomEncryption, "")
+              ?.getContent().algorithm !== "m.megolm.v1.aes-sha2")
+        )
+          continue;
+        const messages: Message[] = [];
+        for (const e of room.getLiveTimeline().getEvents()) {
+          if (!e.isEncrypted() || !e.getId() || e.status) continue;
+          const date = new Date(e.getTs());
+          const text =
+            e.isDecryptionFailure() || e.getType() === "m.room.encrypted"
+              ? "Unable to decrypt on this device"
+              : e.getType() === "m.room.message" &&
+                  e.getContent().msgtype === "m.text"
+                ? e.getContent().body
+                : null;
+          if (typeof text === "string")
+            messages.push({
+              id: e.getId()!,
+              text,
+              from: e.getSender() === user_id ? "You" : e.getSender()!,
+              time: time(date),
+              day:
+                date.toDateString() === new Date().toDateString()
+                  ? "Today"
+                  : date.toLocaleDateString(),
+            });
+        }
+        chats.push({
+          id: room.roomId,
+          name: room.name,
+          people: room.getJoinedMembers().map((m) => m.userId),
+          group: room.getJoinedMemberCount() > 2,
+          unread: room.getUnreadNotificationCount(),
+          messages,
+          invite,
+        });
+      }
+      update(chats);
+    }
+    c.on(sdk.ClientEvent.Sync, (state) => {
+      status(
+        ["PREPARED", "SYNCING"].includes(state)
+          ? "Connected"
+          : state === "ERROR"
+            ? "Sync interrupted"
+            : "Connecting",
+      );
+      refresh();
+    });
+    c.on(sdk.MatrixEventEvent.Decrypted, refresh);
+    await c.startClient({ initialSyncLimit: 100 });
+    return { client: c, user: user_id, device: device_id, key: keys.ed25519, release: releaseDeviceLock };
+  } catch {
+    c.stopClient();
+    releaseDeviceLock();
+    await fetch("/api/session", {
+      method: "DELETE",
+      headers: { "X-Cove-Device": device_id },
+    });
+    throw Error("Encrypted session unavailable.");
+  }
+}
+export async function send(c: MatrixClient, id: string, text: string) {
+  const room = c.getRoom(id);
+  if (
+    room?.getMyMembership() !== "join" ||
+    room.currentState.getStateEvents("m.room.encryption", "")?.getContent()
+      .algorithm !== "m.megolm.v1.aes-sha2" ||
+    !(await c.getCrypto()?.isEncryptionEnabledInRoom(id))
+  )
+    throw Error();
+  await c.sendTextMessage(id, text);
+}
+export async function create(c: MatrixClient, name: string, people: string[]) {
+  const sdk = await import("matrix-js-sdk");
+  if (!people.every((x) => /^[a-z0-9._=-]{1,64}$/.test(x))) throw Error();
+  return (
+    await c.createRoom({
+      name: name || undefined,
+      invite: people.map((x) => `@${x}:${c.getDomain()}`),
+      preset: sdk.Preset.PrivateChat,
+      creation_content: { "m.federate": false },
+      initial_state: [
+        {
+          type: sdk.EventType.RoomEncryption,
+          state_key: "",
+          content: { algorithm: "m.megolm.v1.aes-sha2" },
+        },
+      ],
+    })
+  ).room_id;
+}
+
+/**
+ * The Matrix device ID is an opaque, non-secret identifier. It is stored in
+ * localStorage only; passwords, access tokens and encryption keys never are.
+ * Keep it per account so one browser profile can safely hold multiple users.
+ */
+function getStableDeviceId(account: string): string {
+  const key = `cove.matrix.device.v1:${account}`;
+  const existing = localStorage.getItem(key);
+  if (existing) {
+    if (!/^COVE_[A-F0-9]{32}$/.test(existing)) throw new Error("Invalid stored device identifier.");
+    return existing;
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const id = `COVE_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+  localStorage.setItem(key, id);
+  return id;
+}
+
+function deviceHeaders(init: HeadersInit | undefined, id: string) {
+  const h = new Headers(init);
+  h.set("X-Cove-Device", id);
+  return h;
+}
+
+/**
+ * Acquire an exclusive browser lock for this Matrix device. The lock is held
+ * until the returned release function is called. Browser lock ownership is
+ * automatically released if the tab/process exits or crashes.
+ */
+function acquireDeviceLock(name: string): Promise<() => void> {
+  if (!("locks" in navigator) || !navigator.locks?.request) {
+    throw new Error("This browser cannot safely coordinate encrypted sessions. Use a supported browser.");
+  }
+  return new Promise((resolve, reject) => {
+    let release!: () => void;
+    let acquired = false;
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    const task = navigator.locks.request(
+      name,
+      { mode: "exclusive", ifAvailable: true },
+      async (lock) => {
+        if (!lock) throw new Error("This Matrix device is already active in another tab.");
+        acquired = true;
+        resolve(() => release());
+        await held;
+      },
+    );
+    void task.catch((error: unknown) => {
+      if (!acquired) reject(error);
+    });
+  });
+}

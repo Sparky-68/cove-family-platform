@@ -1,6 +1,6 @@
 # COVE Development Handover
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 ## Project purpose
 
@@ -19,7 +19,31 @@ Core requirements:
 
 This GitHub repository is private and is the intended permanent project home.
 
-**Important:** The application source has not yet been imported into this repository. The repository currently contains only the starter README. Do not assume the code in this repository is the latest application.
+**Current source baseline:** the Matrix application source from `cove-crypto-persistence-recovery-2026-12-20` at commit `8670e60d5373797d7e0c199f500b81f9dc26484c` is present on the current Arena branch. The earlier repository-status notes below are historical; use the source tree and the dated updates rather than assuming the starter-only state still applies.
+
+## 2026-12-21 — SAS verification repair
+
+- Replaced the fingerprint-only `setDeviceVerified` shortcut with Matrix SDK SAS request/verifier handling (`m.sas.v1`). The UI displays emoji or decimal SAS values and requires explicit match, mismatch, and cancellation actions.
+- Added incoming verification-request handling and post-completion trust-status checks. Another user's identity verification uses a DM flow; group-chat other-user verification requires a DM rather than changing trust implicitly.
+- Added five mock-based SAS state-machine tests. `npm run test:sas` and `npm run typecheck` passed; the production build passed with a temporary unreachable `DATABASE_URL`; lint has only the three pre-existing image warnings.
+- **Runtime limitation:** no two-device Synapse SAS flow, cross-signing bootstrap, SSSS, or key-backup recovery was exercised. Those remain release blockers; a successful build or mock test is not runtime security evidence.
+
+## 2026-12-21 — DM SAS transport investigation (live proof pending)
+
+- **Static first failing stage for the two-account DM flow:** the COVE web gateway rejected every non-encrypted room send. The pinned SDK uses an initial `m.room.message` with `msgtype: m.key.verification.request`, followed by native `m.key.verification.*` events for ready/start/accept/MAC/done/cancel. Consequently, `requestVerificationDM` cannot deliver Device A's request to Device B through `/api/matrix`. This is a code-derived finding, not a claimed live reproduction.
+- **Pinned SDK/WASM trace:** `RustSASVerifier.confirm()` sends every request returned by WASM `Sas.confirm()`, and the SDK outgoing-request processor supports `SignatureUploadRequest`. No additional `crossSignDevice` or manual trust call was added.
+- **Correction implemented:** `src/app/api/matrix/verification.ts` strictly allowlists native verification sends; the Matrix route still rejects ordinary plaintext. An incoming DM request discovered through the device list now requires the panel's explicit Accept action. No cryptography, device identity, IndexedDB, cross-signing key, SSSS, or recovery state was changed.
+- **Files changed in this pass:** `src/app/api/matrix/verification.ts`, `src/app/api/matrix/[...path]/route.ts`, `src/app/devices.tsx`, `tests/matrix-gateway.test.mjs`, `package.json`, `HANDOVER.md`, and `SECURITY.md`.
+- **Validation:** `npm run test:gateway` passed 3/3 unit tests; `npm run test:sas` passed 5/5 mock tests; typecheck passed; full lint exited 0 with only the three existing inbox image warnings; production build passed with a temporary unreachable `DATABASE_URL`.
+- **Actual two-device Synapse integration: NOT RUN.** Direct sandbox connections to `https://matrix.familychat.uk` failed during TLS setup, and no authenticated browser profiles or staging deployment access are available here. Device IDs, request delivery, acceptance, matching SAS, Done, trust, signature upload, deliberate mismatch, and post-verification encrypted messaging are therefore unknown. No success is claimed for those stages.
+- The direct Matrix edge rule blocking initial `m.room.message` remains unchanged; COVE browser traffic uses the web `/api/matrix` gateway. Cross-signing bootstrap, SSSS, encrypted backup, recovery, and recovery of incoming requests emitted before React mounts remain separate limitations requiring runtime investigation.
+
+## 2026-12-21 — Read-only deployment preflight (no deployment)
+
+- The preflight inspected only the sandbox workspace. Host: `e2b.local` (Linux); Docker CLI: unavailable; `COVE_DIR`: unset. No deployment `runtime/` directory or `runtime/web.env` was found in the workspace or standard candidate locations. The staging origin was therefore unavailable and was not read or disclosed. No credentials were accessed or printed.
+- The actual staging host, Docker context, Compose project, deployment directory, running web/edge/Synapse/PostgreSQL containers, current web image ID, and revision label **remain unidentified**. The Compose file declares project `cove`, but that does not prove the running project. The host cannot be classified as standalone staging, production, or Umbrel from this environment. `STAGING_CONFIRMED` was not set or relied upon.
+- **Proposed safeguards, not executed:** positively identify standalone staging; confirm the actual Compose project, `COVE_DIR`, and origin; save the current web image ID and a rollback tag; build exact commit `5230fb68384ed0e8b075032933409e27f375b07f` with a matching OCI revision label; verify that label; recreate only `web` after approval; run `nginx -t` before reloading edge; verify reload logs, origin response, and unchanged Synapse container ID. No database migration, Synapse change, volume change, browser-storage change, Matrix device change, or encryption-key change is proposed.
+- **Outstanding approval gate:** host identity and the current deployment state require host-side read-only confirmation and explicit approval. No build, deployment, container recreation, restart, reload, or other deployment action has taken place. This documentation update does not modify application code.
 
 ## Development history and reviewed variants
 
@@ -33,7 +57,7 @@ The latest uploaded archive reviewed was named `private-family-messaging-platfor
 
 ## Current architecture decision
 
-**No final architecture has been approved.**
+**Architecture approved by the user on 2026-12-20: Matrix/Synapse.** Use the V3 Matrix-based build as the baseline for the next integration phase. This approval selects the architecture; it does not waive security, deployment or release gates.
 
 Preferred direction for investigation: use a mature, established messaging protocol and maintained clients rather than maintaining a bespoke cryptographic protocol. Matrix is a candidate, but must be assessed against the requirements for self-hosting, native iOS, APNs, metadata, account/device management and operational complexity.
 
@@ -82,12 +106,41 @@ A source-code review alone is not a penetration test or security certification. 
 
 ## Immediate next steps
 
-1. Decide which implementation is the intended baseline; no source has yet been imported.
-2. Create an architecture decision record comparing Matrix with a maintained Matrix client versus other established self-hosted E2EE options.
-3. Import the selected baseline into a dedicated branch.
+1. Architecture decision made: Matrix/Synapse approved as the messaging and encryption foundation.
+2. Extract the uploaded unified candidate ZIP and import the V3 application source tree into this branch, preserving V1/V2 as reference material.
+3. Verify the source tree, dependencies and Compose configuration; do not deploy yet.
 4. Run a reproducible build and automated tests.
-5. Address release blockers in priority order and maintain evidence.
+5. Address authentication, device verification, key recovery, push notifications, backups and iOS release blockers in priority order.
 
 ## Session starter prompt
 
 "Continue the COVE family messaging project using this repository as the project record. Read HANDOVER.md first. Do not assume any uncommitted ZIP or prior chat context is available. Confirm the current branch, latest commit and source baseline. Summarise the current state and the single next task before changing code. Preserve the self-hosted Umbrel/Portainer requirement, private repository, family-only access and end-to-end encryption. Do not invent cryptography or claim tests passed without running them. Update HANDOVER.md after material changes."
+
+
+## 2026-12-20 unified candidate update
+
+Three unique ZIP builds were compared. A unified development candidate was assembled using V3 (Matrix/Synapse) as the starting source tree. V1 and V2 are retained unchanged as reference archives inside the candidate ZIP. Their custom cryptographic implementations were not merged into Matrix.
+
+See [COVE-INTEGRATION-REVIEW.md](COVE-INTEGRATION-REVIEW.md) for the comparison, migration plan and security gates.
+
+The candidate remains **staging only and not production-cleared**. The user has approved Matrix/Synapse as the underlying messaging and encryption foundation. Proceed with V3 as the baseline while retaining the release gates below.
+
+The full candidate ZIP `COVE-unified-candidate.zip` has been uploaded to this branch. It is stored as an archive; the application source tree is not yet expanded into normal repository folders. The archive contains the V3 working tree and the three original build ZIPs for reference.
+
+
+## Architecture approval — 2026-12-20
+
+The user explicitly approved Matrix/Synapse as COVE's underlying messaging and encryption foundation. V3 is the selected starting baseline. Do not mix V1/V2 bespoke cryptographic code into the Matrix implementation. Continue to treat the app as staging-only until the documented security and operational gates pass.
+
+
+## 2026-12-20 — architecture approved and staging audit
+
+The user approved Matrix/Synapse as the COVE messaging and encryption foundation. Continue with the V3 Matrix-based candidate; do not merge V1/V2 custom cryptography.
+
+The unified candidate ZIP is uploaded to this branch as `COVE-unified-candidate.zip`. The branch also contains the integration review and this handover. The ZIP is still an archive: its application files have not yet been expanded into tracked repository folders.
+
+Initial static deployment audit found a confirmed build blocker: the archive has no `package-lock.json`, while its Dockerfile runs `npm ci`. A clean install therefore fails immediately. A lockfile must be generated and committed before the image can build reproducibly. A lockfile generation attempt in the review environment timed out; no lockfile was created.
+
+The Compose file expects a prebuilt local `cove-web:local` image; it has no `build:` stanza. This is compatible only if the image is built separately on the target Docker engine as the README instructs. The web image build and Compose deployment have not been run here because Docker is unavailable in the review environment.
+
+Do not deploy yet. Next work: expand the archive into a tracked source tree, generate and validate the lockfile, fix any build/type/test failures, then validate the Compose configuration and runtime on a Docker-capable staging host. No live family data.

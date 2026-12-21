@@ -1,0 +1,119 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { MatrixClient } from "matrix-js-sdk";
+import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api/CryptoEvent.js";
+import {
+  VerificationPhase,
+  type VerificationRequest,
+} from "matrix-js-sdk/lib/crypto-api/verification.js";
+import { SasVerificationPanel } from "./sas-verification-panel";
+
+type IncomingRequest = { request: VerificationRequest; key: number };
+
+export function VerificationRequests({ client }: { client: MatrixClient }) {
+  const [requests, setRequests] = useState<IncomingRequest[]>([]);
+  const [completion, setCompletion] = useState<{
+    key: number;
+    message: string;
+  } | null>(null);
+  const nextKey = useRef(0);
+  const current = requests[0];
+  const completed = current && completion?.key === current.key
+    ? completion.message
+    : "";
+
+  useEffect(() => {
+    const received = (request: VerificationRequest) => {
+      if (
+        request.phase === VerificationPhase.Done ||
+        request.phase === VerificationPhase.Cancelled
+      )
+        return;
+      const incoming = { request, key: ++nextKey.current };
+      setRequests((existing) =>
+        existing.some((item) => item.request === request)
+          ? existing
+          : [...existing, incoming],
+      );
+    };
+    client.on(CryptoEvent.VerificationRequestReceived, received);
+    return () => {
+      client.off(CryptoEvent.VerificationRequestReceived, received);
+    };
+  }, [client]);
+
+  function close(incoming: IncomingRequest) {
+    const { request } = incoming;
+    if (
+      request.phase !== VerificationPhase.Done &&
+      request.phase !== VerificationPhase.Cancelled
+    )
+      void request.cancel().catch(() => undefined);
+    setCompletion((existing) =>
+      existing?.key === incoming.key ? null : existing,
+    );
+    setRequests((existing) => existing.filter((item) => item !== incoming));
+  }
+
+  async function complete(incoming: IncomingRequest) {
+    const { request } = incoming;
+    let message =
+      "SAS finished, but the trust status could not be confirmed. Recheck the device before relying on it.";
+    try {
+      const crypto = client.getCrypto();
+      if (!crypto) throw new Error("Crypto is unavailable");
+      if (request.isSelfVerification) {
+        if (request.otherDeviceId) {
+          const status = await crypto.getDeviceVerificationStatus(
+            request.otherUserId,
+            request.otherDeviceId,
+          );
+          if (status?.isVerified())
+            message = `Device ${request.otherDeviceId} was verified with SAS.`;
+          else
+            message =
+              "SAS finished, but Matrix did not mark the device verified. Check the cross-signing setup.";
+        }
+      } else {
+        const status = await crypto.getUserVerificationStatus(request.otherUserId);
+        message = status.isCrossSigningVerified()
+          ? `${request.otherUserId} was verified with SAS.`
+          : "SAS finished, but Matrix did not mark this user verified. Check the cross-signing setup.";
+      }
+    } catch {
+      // Keep the cautious message if status cannot be read.
+    }
+    setCompletion({ key: incoming.key, message });
+  }
+
+  if (!current) return null;
+
+  return (
+    <div className="overlay verification-overlay" onClick={() => close(current)}>
+      <div
+        role="dialog"
+        aria-label="Incoming SAS verification"
+        onClick={(event) => event.stopPropagation()}
+      >
+        {completed ? (
+          <>
+            <h2>Verification finished</h2>
+            <p>{completed}</p>
+            <button type="button" className="primary" onClick={() => close(current)}>
+              Close
+            </button>
+          </>
+        ) : (
+          <SasVerificationPanel
+            key={current.key}
+            request={current.request}
+            autoStart={false}
+            onDone={() => void complete(current)}
+            onClose={() => close(current)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

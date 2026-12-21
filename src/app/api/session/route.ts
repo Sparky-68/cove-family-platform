@@ -1,0 +1,99 @@
+import { NextRequest, NextResponse } from "next/server";
+import { allowed, cookie, error, server, readSession } from "@/gateway";
+
+const DEVICE_ID_PATTERN = /^COVE_[A-F0-9]{32}$/;
+
+export async function POST(req: NextRequest) {
+  if (!allowed(req) || req.headers.get("content-type") !== "application/json")
+    return error();
+  try {
+    const { user, password, deviceId } = await req.json();
+    if (
+      typeof user !== "string" ||
+      !/^[a-z0-9._=-]{1,64}$/.test(user) ||
+      typeof password !== "string" ||
+      !password ||
+      password.length > 512 ||
+      typeof deviceId !== "string" ||
+      !DEVICE_ID_PATTERN.test(deviceId)
+    )
+      return error(400);
+    const r = await fetch(`${server}/_matrix/client/v3/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "m.login.password",
+        identifier: { type: "m.id.user", user },
+        password,
+        device_id: deviceId,
+        initial_device_display_name: "COVE Web",
+      }),
+      signal: AbortSignal.timeout(12000),
+      redirect: "error",
+    });
+    if (!r.ok) return error(r.status === 429 ? 429 : 401);
+    const { user_id, device_id, access_token } = await r.json();
+
+    // Never discard a token for a session Synapse created under an unexpected
+    // identity. Best-effort revoke it before returning a gateway error.
+    if (
+      typeof user_id !== "string" ||
+      typeof device_id !== "string" ||
+      typeof access_token !== "string" ||
+      !access_token ||
+      device_id !== deviceId
+    ) {
+      if (typeof access_token === "string" && access_token) {
+        try {
+          await fetch(`${server}/_matrix/client/v3/logout`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${access_token}` },
+            signal: AbortSignal.timeout(8000),
+            redirect: "error",
+          });
+        } catch {
+          // Do not expose or log the upstream credential.
+        }
+      }
+      return error(502);
+    }
+
+    const res = NextResponse.json(
+      { user_id, device_id },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+    res.cookies.set(cookie, JSON.stringify([device_id, access_token]), {
+      secure: true,
+      httpOnly: true,
+      sameSite: "strict",
+      path: "/",
+      maxAge: 28800,
+    });
+    return res;
+  } catch {
+    return error(503);
+  }
+}
+export async function DELETE(req: NextRequest) {
+  if (!allowed(req)) return error();
+  const token = readSession(req);
+  if (!token) return error(401);
+  let revoked = false;
+  try {
+    const r = await fetch(`${server}/_matrix/client/v3/logout`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    revoked = r.ok || r.status === 401;
+  } catch {}
+  const res = NextResponse.json({ revoked });
+  res.cookies.set(cookie, "", {
+    path: "/",
+    secure: true,
+    httpOnly: true,
+    sameSite: "strict",
+    maxAge: 0,
+  });
+  return res;
+}
