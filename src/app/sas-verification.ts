@@ -9,6 +9,19 @@ import {
 
 export const SAS_VERIFICATION_METHOD = "m.sas.v1";
 
+/**
+ * Spec-aligned expiry: Matrix clients should treat a verification that has
+ * not completed within 10 minutes as timed out. The Rust SDK times out its
+ * own flows eventually; this deadline guarantees the COVE UI always receives
+ * a terminal callback instead of waiting forever.
+ */
+export const SAS_VERIFICATION_TIMEOUT_MS = 10 * 60 * 1000;
+
+export type SasVerificationOptions = {
+  /** Fail and cancel the SDK flow after this long. Defaults to 10 minutes. */
+  timeoutMs?: number;
+};
+
 export type SasVerificationHandlers = {
   /** Called when the SDK has SAS data for the user to compare. */
   onSas: (callbacks: ShowSasCallbacks) => void;
@@ -81,6 +94,7 @@ function waitForDone(request: VerificationRequest): Promise<void> {
 export async function performSasVerification(
   request: VerificationRequest,
   handlers: SasVerificationHandlers,
+  options: SasVerificationOptions = {},
 ): Promise<void> {
   let verifier: Verifier | undefined;
   let verification: Promise<void> | undefined;
@@ -159,8 +173,7 @@ export async function performSasVerification(
     else if (request.phase === VerificationPhase.Cancelled) fail(cancelled(request));
   };
 
-  request.on(VerificationRequestEvent.Change, onRequestChange);
-  try {
+  const run = async () => {
     if (request.phase === VerificationPhase.Done) {
       complete();
       return;
@@ -206,9 +219,41 @@ export async function performSasVerification(
     // terminal event as well, then report Done exactly once.
     await waitForDone(request);
     complete();
+  };
+
+  // A hung flow (unanswered accept, stalled key exchange, user walked away)
+  // must still produce exactly one terminal handler call.
+  let timedOut = false;
+  let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutHandle = setTimeout(() => {
+      timedOut = true;
+      reject(new Error("Verification timed out."));
+    }, options.timeoutMs ?? SAS_VERIFICATION_TIMEOUT_MS);
+  });
+
+  request.on(VerificationRequestEvent.Change, onRequestChange);
+  try {
+    const runPromise = run();
+    // When the timeout wins the race, run() can reject later from the
+    // cancellation below; keep that rejection handled.
+    void runPromise.catch(() => undefined);
+    await Promise.race([runPromise, timeout]);
   } catch (error) {
     fail(error);
+    if (timedOut) {
+      // Best effort: tell the other side and release the SDK's pending waits.
+      try {
+        request.cancel({
+          reason: "Verification timed out.",
+          code: "m.timeout",
+        });
+      } catch {
+        // The flow may already have completed or been cancelled.
+      }
+    }
   } finally {
+    clearTimeout(timeoutHandle);
     request.off(VerificationRequestEvent.Change, onRequestChange);
     if (verifier) {
       verifier.off(VerifierEvent.ShowSas, showSas);

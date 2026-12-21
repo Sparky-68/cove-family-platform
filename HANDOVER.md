@@ -70,6 +70,13 @@ This GitHub repository is private and is the intended permanent project home.
 - **Tests:** new `tests/device-policy.test.mjs` — 4 mock tests (write + read-back, idempotence, dropped-write detection, no side effects). Mock-level only: per-room enforcement for every existing room and outbound room-key events remains an integration test requiring a second Synapse device and is **not claimed verified**.
 - **Validation:** typecheck clean; gateway 12/12, sas 5/5, rate-limit 7/7, device-policy 4/4; lint 0 errors (three pre-existing warnings).
 
+## 2026-12-21 — P6a SAS verification timeout guard (mock tests)
+
+- **Gap closed:** `performSasVerification` had no deadline — a request stuck in `Requested` (remote never answers) or a verifier stalled after ShowSas would leave the UI waiting forever with no terminal callback. The Rust SDK times out flows eventually, but the COVE handlers never received a guaranteed terminal event.
+- **Fix** (`src/app/sas-verification.ts`): the flow now races a deadline (`SAS_VERIFICATION_TIMEOUT_MS`, 10 minutes — the Matrix spec guidance for treating verification as expired; overridable via `options.timeoutMs` for tests). On timeout: exactly one `onError("Verification timed out.")` via the existing `finished` guard, then a best-effort `request.cancel({ reason, code: "m.timeout" })` so the remote side is informed and the SDK's internal waits resolve. A late rejection from the cancelled flow is handled, not unhandled. Success before the deadline is unchanged.
+- **Tests:** `tests/sas-verification.test.mjs` 5 → 8 mock tests: hung request times out with a single terminal error and cancels the SDK flow with `m.timeout`; stalled verifier after ShowSas times out; fast completion unaffected by the deadline (no spurious cancel). Mock-level only — no live two-device run.
+- **Validation:** typecheck clean; sas 8/8, gateway 12/12, rate-limit 7/7, device-policy 4/4; lint 0 errors.
+
 ## Development history and reviewed variants
 
 Three distinct implementations have been discussed/reviewed. Do not merge their assumptions:

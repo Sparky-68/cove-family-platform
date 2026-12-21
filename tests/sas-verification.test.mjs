@@ -75,8 +75,9 @@ class MockRequest extends Emitter {
     this.emit(VerificationRequestEvent.Change);
     return this.verifier;
   }
-  async cancel() {
+  async cancel(params) {
     this.cancelCalls += 1;
+    this.cancelParams = params;
     this.setPhase(VerificationPhase.Cancelled, "m.user");
   }
   setPhase(phase, cancellationCode = null) {
@@ -124,8 +125,8 @@ function recordHandlers() {
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-async function startReadyRequest(request, record) {
-  const flow = performSasVerification(request, record.handlers);
+async function startReadyRequest(request, record, options) {
+  const flow = performSasVerification(request, record.handlers, options);
   await flush();
   request.setPhase(VerificationPhase.Ready);
   await flush();
@@ -225,4 +226,64 @@ test("Done without a shown and confirmed SAS is not success", async () => {
   await flow;
   assert.equal(record.done, 0);
   assert.equal(record.errors.length, 1);
+});
+
+test("a hung request times out, reports once, and cancels the SDK flow", async () => {
+  // The remote side never answers the request: accept() succeeds but the
+  // phase never leaves Requested, so waitForReady would hang forever.
+  const request = new MockRequest({ initiatedByMe: false });
+  const record = recordHandlers();
+  const flow = performSasVerification(request, record.handlers, {
+    timeoutMs: 30,
+  });
+  await flow;
+  assert.equal(record.done, 0);
+  assert.equal(record.errors.length, 1);
+  assert.match(String(record.errors[0]), /timed out/i);
+  assert.equal(request.cancelCalls, 1);
+  assert.equal(request.cancelParams?.code, "m.timeout");
+  // Exactly one terminal callback even after the cancellation events settle.
+  await flush();
+  await flush();
+  assert.equal(record.errors.length, 1);
+  assert.equal(record.done, 0);
+});
+
+test("a stalled verifier after ShowSas also times out", async () => {
+  const request = new MockRequest({ phase: VerificationPhase.Ready });
+  const record = recordHandlers();
+  const { flow, verifier } = await startReadyRequest(request, record, {
+    timeoutMs: 30,
+  });
+  // ShowSas is displayed, but the user never confirms and the flow stalls.
+  const original = makeSas();
+  verifier.callbacks = original;
+  verifier.emit(VerifierEvent.ShowSas, original);
+  assert.equal(record.sas.length, 1);
+
+  await flow;
+  await flush();
+  assert.equal(record.done, 0);
+  assert.ok(
+    record.errors.some((e) => /timed out/i.test(String(e))),
+    `expected a timeout error, got ${JSON.stringify(record.errors.map(String))}`,
+  );
+});
+
+test("a fast completion is unaffected by the deadline", async () => {
+  const request = new MockRequest();
+  const record = recordHandlers();
+  const { flow, verifier } = await startReadyRequest(request, record, {
+    timeoutMs: 5000,
+  });
+  const original = makeSas();
+  verifier.callbacks = original;
+  verifier.emit(VerifierEvent.ShowSas, original);
+  await record.sas[0].confirm();
+  request.setPhase(VerificationPhase.Done);
+  verifier.resolve();
+  await flow;
+  assert.equal(record.done, 1);
+  assert.deepEqual(record.errors, []);
+  assert.equal(request.cancelCalls, 0);
 });
