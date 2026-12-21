@@ -359,6 +359,30 @@ header button.security {
   width: 17px;
   height: 17px;
 }
+.verify-devices-control.trust-red {
+  color: #a62235;
+  background: #fff0f2;
+  border-color: #f1c4cb;
+}
+.verify-devices-control.trust-amber {
+  color: #865400;
+  background: #fff7df;
+  border-color: #ead08b;
+}
+.verify-devices-control.trust-green {
+  color: #17683c;
+  background: #eaf7ef;
+  border-color: #b7dfc5;
+}
+.verify-devices-control.trust-grey {
+  color: #505c68;
+  background: #f0f2f4;
+  border-color: #d3d8de;
+}
+.verification-state-label {
+  font-size: 10px;
+  opacity: .9;
+}
 .verification-badge {
   min-width: 18px;
   height: 18px;
@@ -750,6 +774,9 @@ footer form {
   .security > span {
     display: none;
   }
+  .verification-state-label {
+    display: none;
+  }
   header {
     padding-inline: 20px;
     gap: 16px;
@@ -802,8 +829,11 @@ footer form {
     padding: 8px;
     gap: 4px;
   }
-  .verify-devices-control > span:not(.verification-badge) {
+  .verify-devices-control > .verify-control-label {
     display: none;
+  }
+  .verify-devices-control > .verification-state-label {
+    display: inline;
   }
   .security {
     padding: 8px;
