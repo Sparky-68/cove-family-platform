@@ -9,38 +9,59 @@ import {
   type VerificationRequest,
   type Verifier,
 } from "matrix-js-sdk/lib/crypto-api";
+import {
+  canVerifyOwnDevice,
+  DeviceListRequestGate,
+  getOwnDeviceIdentities,
+  includesOwnDeviceListUpdate,
+  isOwnAccountVerificationRequest,
+} from "./device-list-scope";
 
 type Identity = { user: string; id: string; key: string; verified: boolean };
+type CrossAccountRequestNotice = { request: VerificationRequest; dismissed: boolean };
 
-export function Devices({ client, people }: { client: MatrixClient; people: string[] }) {
+export function Devices({ client }: { client: MatrixClient }) {
   const [devices, setDevices] = useState<Identity[]>([]);
   const [status, setStatus] = useState("");
   const [request, setRequest] = useState<VerificationRequest>();
+  const [crossAccountRequests, setCrossAccountRequests] = useState<CrossAccountRequestNotice[]>([]);
   const [phase, setPhase] = useState<VerificationPhase>();
   const [sas, setSas] = useState<ShowSasCallbacks>();
   const verifierRef = useRef<Verifier | undefined>(undefined);
+  const requestListeners = useRef(new Map<VerificationRequest, () => void>());
+  const crossAccountListeners = useRef(new Map<VerificationRequest, () => void>());
+  const loadGeneration = useRef(new DeviceListRequestGate());
   const crypto = client.getCrypto();
+  const currentUserId = client.getUserId();
 
   const load = useCallback(async () => {
-    if (!crypto) return setStatus("Matrix verification is unavailable.");
+    const generation = loadGeneration.current.begin();
+    setDevices([]);
+    if (!crypto || !currentUserId) {
+      setStatus("Matrix verification is unavailable.");
+      return;
+    }
     try {
       setStatus("Reading device keys…");
-      const users = await crypto.getUserDeviceInfo(people, true);
+      const users = await crypto.getUserDeviceInfo([currentUserId], true);
+      if (!loadGeneration.current.isCurrent(generation)) return;
       const list: Identity[] = [];
-      for (const [user, entries] of users) {
-        for (const [id, device] of entries) {
-          const key = device.getFingerprint();
-          if (!key || (user === client.getUserId() && id === client.getDeviceId())) continue;
-          const verified = !!(await crypto.getDeviceVerificationStatus(user, id))?.isVerified();
-          list.push({ user, id, key, verified });
-        }
+      const ownDevices = getOwnDeviceIdentities(users, currentUserId, client.getDeviceId());
+      for (const device of ownDevices) {
+        const verified = !!(await crypto.getDeviceVerificationStatus(device.user, device.id))?.isVerified();
+        if (!loadGeneration.current.isCurrent(generation)) return;
+        list.push({ ...device, verified });
       }
+      if (!loadGeneration.current.isCurrent(generation)) return;
       setDevices(list);
       setStatus(list.length ? "Verification status is local to this account and device." : "No other devices found.");
     } catch {
-      setStatus("Could not load devices.");
+      if (loadGeneration.current.isCurrent(generation)) {
+        setDevices([]);
+        setStatus("Could not load devices.");
+      }
     }
-  }, [client, crypto, people]);
+  }, [client, crypto, currentUserId]);
 
   const watchVerifier = useCallback((verificationRequest: VerificationRequest, verifier: Verifier) => {
     if (verifierRef.current === verifier) return;
@@ -65,6 +86,9 @@ export function Devices({ client, people }: { client: MatrixClient; people: stri
   }, [crypto, load]);
 
   const watchRequest = useCallback((next: VerificationRequest) => {
+    if (!currentUserId || !isOwnAccountVerificationRequest(currentUserId, next.otherUserId)) return;
+    const previousListener = requestListeners.current.get(next);
+    if (previousListener) next.off(VerificationRequestEvent.Change, previousListener);
     setRequest(next);
     setPhase(next.phase);
     setSas(undefined);
@@ -84,11 +108,41 @@ export function Devices({ client, people }: { client: MatrixClient; people: stri
       }
     };
     next.on(VerificationRequestEvent.Change, onChange);
+    requestListeners.current.set(next, onChange);
     onChange();
-  }, [watchVerifier]);
+  }, [currentUserId, watchVerifier]);
+
+  const watchCrossAccountRequest = useCallback((next: VerificationRequest) => {
+    if (!currentUserId || isOwnAccountVerificationRequest(currentUserId, next.otherUserId)) return;
+    if (crossAccountListeners.current.has(next)) return;
+    const onChange = () => {
+      if (next.phase === VerificationPhase.Done || next.phase === VerificationPhase.Cancelled) {
+        setCrossAccountRequests((current) => current.filter((item) => item.request !== next));
+        next.off(VerificationRequestEvent.Change, onChange);
+        crossAccountListeners.current.delete(next);
+        return;
+      }
+      setCrossAccountRequests((current) => current.some((item) => item.request === next)
+        ? current
+        : [...current, { request: next, dismissed: false }]);
+    };
+    crossAccountListeners.current.set(next, onChange);
+    next.on(VerificationRequestEvent.Change, onChange);
+    onChange();
+  }, [currentUserId]);
+
+  function dismissCrossAccountNotice(target: VerificationRequest) {
+    setCrossAccountRequests((current) => current.map((item) =>
+      item.request === target ? { ...item, dismissed: true } : item,
+    ));
+  }
 
   async function begin(userId: string, deviceId: string) {
     if (!crypto) return setStatus("Matrix verification is unavailable.");
+    if (!currentUserId || !canVerifyOwnDevice(currentUserId, userId, deviceId, devices)) {
+      setStatus("Only devices belonging to the signed-in account can be verified here.");
+      return;
+    }
     try {
       setStatus(`Sending a verification request to ${userId} · ${deviceId}…`);
       watchRequest(await crypto.requestDeviceVerification(userId, deviceId));
@@ -98,7 +152,7 @@ export function Devices({ client, people }: { client: MatrixClient; people: stri
   }
 
   async function accept() {
-    if (!request) return;
+    if (!request || !currentUserId || !isOwnAccountVerificationRequest(currentUserId, request.otherUserId)) return;
     try {
       await request.accept();
       setPhase(request.phase);
@@ -109,7 +163,12 @@ export function Devices({ client, people }: { client: MatrixClient; people: stri
   }
 
   async function startSas() {
-    if (!request || request.phase !== VerificationPhase.Ready) return;
+    if (
+      !request ||
+      !currentUserId ||
+      !isOwnAccountVerificationRequest(currentUserId, request.otherUserId) ||
+      request.phase !== VerificationPhase.Ready
+    ) return;
     try {
       const verifier = await request.startVerification("m.sas.v1");
       watchVerifier(request, verifier);
@@ -119,6 +178,7 @@ export function Devices({ client, people }: { client: MatrixClient; people: stri
   }
 
   async function cancel() {
+    if (!request || !currentUserId || !isOwnAccountVerificationRequest(currentUserId, request.otherUserId)) return;
     try {
       if (verifierRef.current) verifierRef.current.cancel(new Error("User cancelled verification"));
       else await request?.cancel({ reason: "User cancelled verification" });
@@ -129,7 +189,7 @@ export function Devices({ client, people }: { client: MatrixClient; people: stri
   }
 
   async function confirmSas() {
-    if (!sas) return;
+    if (!sas || !request || !currentUserId || !isOwnAccountVerificationRequest(currentUserId, request.otherUserId)) return;
     try {
       await sas.confirm();
     } catch {
@@ -139,24 +199,49 @@ export function Devices({ client, people }: { client: MatrixClient; people: stri
   }
 
   useEffect(() => {
-    if (!crypto) return;
+    const generationGate = loadGeneration.current;
+    const listeners = requestListeners.current;
+    const crossListeners = crossAccountListeners.current;
+    if (!crypto || !currentUserId) return;
     const onIncoming = (incoming: VerificationRequest) => {
-      if (people.includes(incoming.otherUserId)) watchRequest(incoming);
+      if (isOwnAccountVerificationRequest(currentUserId, incoming.otherUserId)) {
+        watchRequest(incoming);
+      } else {
+        watchCrossAccountRequest(incoming);
+      }
+    };
+    const onDevicesUpdated = (userIds: string[]) => {
+      if (includesOwnDeviceListUpdate(userIds, currentUserId)) void load();
     };
     client.on(CryptoEvent.VerificationRequestReceived, onIncoming);
+    client.on(CryptoEvent.DevicesUpdated, onDevicesUpdated);
     let mounted = true;
     queueMicrotask(() => {
       if (!mounted) return;
       void load();
-      for (const userId of people) {
-        for (const pending of crypto.getVerificationRequestsToDeviceInProgress(userId)) watchRequest(pending);
+      for (const pending of crypto.getVerificationRequestsToDeviceInProgress(currentUserId)) {
+        if (isOwnAccountVerificationRequest(currentUserId, pending.otherUserId)) {
+          watchRequest(pending);
+        } else {
+          watchCrossAccountRequest(pending);
+        }
       }
     });
     return () => {
       mounted = false;
+      generationGate.invalidate();
       client.off(CryptoEvent.VerificationRequestReceived, onIncoming);
+      client.off(CryptoEvent.DevicesUpdated, onDevicesUpdated);
+      for (const [pending, listener] of listeners) {
+        pending.off(VerificationRequestEvent.Change, listener);
+      }
+      listeners.clear();
+      for (const [pending, listener] of crossListeners) {
+        pending.off(VerificationRequestEvent.Change, listener);
+      }
+      crossListeners.clear();
     };
-  }, [client, crypto, load, people, watchRequest]);
+  }, [client, crypto, currentUserId, load, watchCrossAccountRequest, watchRequest]);
 
   return (
     <div className="verify-panel">
@@ -189,6 +274,23 @@ export function Devices({ client, people }: { client: MatrixClient; people: stri
 
       <section aria-labelledby="incoming-verification-heading">
         <h3 id="incoming-verification-heading">Incoming requests</h3>
+        {crossAccountRequests.map(({ request: crossRequest, dismissed }) => (
+          <div className="verify-device" role="status" key={`${crossRequest.otherUserId}:${crossRequest.otherDeviceId ?? "unknown"}`}>
+            <p>
+              {crossRequest.initiatedByMe
+                ? `Cross-account verification request to ${crossRequest.otherUserId}.`
+                : `Incoming cross-account verification request from ${crossRequest.otherUserId}.`}
+            </p>
+            <p>Cross-account verification is not currently supported through this panel. No verification was accepted.</p>
+            {dismissed ? (
+              <p>The notice is dismissed; the request remains pending. The shield remains action required.</p>
+            ) : (
+              <button className="option" onClick={() => dismissCrossAccountNotice(crossRequest)}>
+                Dismiss notice
+              </button>
+            )}
+          </div>
+        ))}
         {request && !request.initiatedByMe && phase === VerificationPhase.Requested ? (
           <div className="verify-device">
             <p>{request.otherUserId} · device {request.otherDeviceId ?? "unknown"}</p>

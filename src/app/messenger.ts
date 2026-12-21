@@ -196,10 +196,15 @@ export async function login(
       if (typeof keys.ed25519 !== "string" || !keys.ed25519) {
         throw new Error("Crypto identity could not be confirmed. Stop and seek help.");
       }
-      try {
-        markScopedCryptoStoreReady(localStorage, canonicalMatrixUserId, deviceId);
-      } catch {
-        throw new Error("Crypto state could not be saved. Stop and seek help.");
+      // Only first-time enrollment owns the initializing -> ready transition.
+      // An established scoped device was validated as ready before login and
+      // must retain that marker on every subsequent open.
+      if (newRegistration) {
+        try {
+          markScopedCryptoStoreReady(localStorage, canonicalMatrixUserId, deviceId);
+        } catch {
+          throw new Error("Crypto state could not be saved. Stop and seek help.");
+        }
       }
     }
     function refresh() {

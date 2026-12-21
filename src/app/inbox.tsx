@@ -542,6 +542,7 @@ export default function Inbox({
               </button>
               {live && session && (
                 <DeviceTrustShield
+                  key={`${session.user}:${session.device}`}
                   client={session.client}
                   people={chat.people}
                   onClick={() => show("Verify devices")}
@@ -824,7 +825,7 @@ export default function Inbox({
                 </button>
               </div>
               {panel === "Verify devices" && chat && session && (
-                <Devices client={session.client} people={chat.people} />
+                <Devices key={`${session.user}:${session.device}`} client={session.client} />
               )}
               {panel === "Conversation info" && chat && (
                 <>

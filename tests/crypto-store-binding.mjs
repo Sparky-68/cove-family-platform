@@ -194,6 +194,17 @@ assert.equal(resolveScopedCryptoState("{bad", user1, device2), "malformed");
 assert.throws(() => markScopedCryptoStoreInitializing(storage, user1, device2));
 markScopedCryptoStoreReady(storage, user1, device2);
 assert.equal(resolveScopedCryptoState(values.get(scopedCryptoStateKey(user1)), user1, device2), "ready");
+const establishedReadyState = values.get(scopedCryptoStateKey(user1));
+assert.throws(
+  () => markScopedCryptoStoreReady(storage, user1, device2),
+  /interrupted or changed/,
+  "the enrollment-only ready transition must not be repeated for an established scoped device",
+);
+assert.equal(
+  values.get(scopedCryptoStateKey(user1)),
+  establishedReadyState,
+  "a rejected repeated transition must leave the established ready marker untouched",
+);
 
 const prefix = scoped.databasePrefix;
 assert.equal(

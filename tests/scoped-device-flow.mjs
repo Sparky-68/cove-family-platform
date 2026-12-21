@@ -21,6 +21,7 @@ const initializingMarker = messenger.indexOf("markScopedCryptoStoreInitializing(
 const readyMarker = messenger.indexOf("markScopedCryptoStoreReady(");
 const scopedStoreCheck = messenger.indexOf("requireExistingScopedCryptoStore(databasePrefix)");
 const cryptoInit = messenger.indexOf("await c.initRustCrypto");
+const initializationReady = messenger.indexOf("markScopedCryptoStoreReady(localStorage, canonicalMatrixUserId, deviceId)");
 
 assert.ok(canonicalLookup >= 0 && canonicalLookup < bindingLock);
 assert.ok(bindingLock < legacyLookup && legacyLookup < sessionLogin);
@@ -29,6 +30,17 @@ assert.ok(explicitEnrollmentCheck >= 0 && explicitEnrollmentCheck < deviceIdGene
 assert.ok(sessionLogin < sessionIdentityCheck && sessionIdentityCheck < establishBinding);
 assert.ok(establishBinding < initializingMarker && initializingMarker < cryptoInit);
 assert.ok(cryptoInit < readyMarker, "a new store is ready only after SDK init and own-device key read");
+assert.ok(initializationReady > cryptoInit);
+const postInitScopedValidation = messenger.slice(cryptoInit, messenger.indexOf("function refresh()", cryptoInit));
+assert.ok(
+  postInitScopedValidation.indexOf("getOwnDeviceKeys()") < postInitScopedValidation.indexOf("if (!legacyStore)"),
+  "the SDK public device key is still retrieved before scoped post-initialization checks",
+);
+assert.match(
+  postInitScopedValidation,
+  /if \(!legacyStore\) \{[\s\S]*?typeof keys\.ed25519[\s\S]*?if \(newRegistration\) \{[\s\S]*?markScopedCryptoStoreReady/,
+  "established scoped devices still validate their public key but do not repeat the enrollment-only ready transition",
+);
 assert.ok(scopedStoreCheck >= 0 && scopedStoreCheck < sessionLogin && scopedStoreCheck < cryptoInit);
 assert.match(messenger, /if \(cryptoState !== "ready"\)/);
 assert.match(messenger, /if \(!registerNewDevice\)[\s\S]*?Confirm new-device setup first/);

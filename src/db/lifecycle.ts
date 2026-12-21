@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { lifecyclePool } from "@/db";
+import { lifecyclePool } from "@/db/lifecycle-pool";
 
 export type LifecycleState = "active" | "revoked" | "unknown" | "mismatch";
 export type LoginDecision = "login_allowed" | "login_denied_revoked";

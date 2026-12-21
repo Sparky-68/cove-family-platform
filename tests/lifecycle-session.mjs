@@ -14,6 +14,25 @@ const routeSource = fs
   )
   .replace(/import \{ lifecycleStore \} from "@\/db\/lifecycle";/, "")
   .replace("export const POST =", "const POST =");
+const lifecycleModuleSource = fs.readFileSync("src/db/lifecycle.ts", "utf8");
+const lifecyclePoolSource = fs.readFileSync("src/db/lifecycle-pool.ts", "utf8");
+const databaseModuleSource = fs.readFileSync("src/db/index.ts", "utf8");
+assert.match(
+  lifecycleModuleSource,
+  /from "@\/db\/lifecycle-pool"/,
+  "session lifecycle store imports its isolated pool module",
+);
+assert.doesNotMatch(
+  lifecycleModuleSource,
+  /from "@\/db"(?:;|\/index")/,
+  "session lifecycle store does not import the health database module",
+);
+assert.doesNotMatch(
+  lifecyclePoolSource,
+  /process\.env\.DATABASE_URL\b/,
+  "lifecycle pool is configured independently from DATABASE_URL",
+);
+assert.match(databaseModuleSource, /if \(!databaseUrl\)/, "health DB still requires its URL");
 const inboxSource = fs.readFileSync("src/app/inbox.tsx", "utf8");
 assert.match(inboxSource, /placeholder="cove-test1"/, "login form accepts a simple username");
 const calls = { synapse: [], lifecycle: [], cookies: [] };
@@ -118,6 +137,62 @@ const reset = () => {
     access_token: "upstream-token",
   };
 };
+
+// Exercise the actual lifecycle-pool module with neither database URL set.
+// Its module initialization must succeed without constructing a PostgreSQL pool.
+const savedDatabaseUrl = process.env.DATABASE_URL;
+const savedLifecycleUrl = process.env.COVE_LIFECYCLE_DATABASE_URL;
+delete process.env.DATABASE_URL;
+delete process.env.COVE_LIFECYCLE_DATABASE_URL;
+try {
+  const poolJs = ts.transpile(
+    lifecyclePoolSource + "\nthis.lifecyclePool = lifecyclePool;",
+    { module: ts.ModuleKind.CommonJS },
+  );
+  const poolSandbox = {
+    process: { env: {} },
+    globalThis: {},
+    exports: {},
+    require: (name) => name === "pg" ? { Pool: class { constructor() { throw new Error("unexpected pool creation"); } } } : {},
+  };
+  vm.runInNewContext(poolJs, poolSandbox);
+  assert.equal(poolSandbox.lifecyclePool, null, "absent lifecycle URL leaves lifecycle store unavailable");
+
+  const lifecycleRuntimeSource = lifecycleModuleSource
+    .replace('import type { Pool } from "pg";', "")
+    .replace(
+      'import { lifecyclePool } from "@/db/lifecycle-pool";',
+      "const lifecyclePool = null;",
+    )
+    .replace("export const lifecycleStore", "const lifecycleStore");
+  const lifecycleRuntimeJs = ts.transpile(
+    lifecycleRuntimeSource + "\nthis.lifecycleStore = lifecycleStore;",
+    { module: ts.ModuleKind.CommonJS },
+  );
+  const lifecycleRuntimeSandbox = { exports: {} };
+  vm.runInNewContext(lifecycleRuntimeJs, lifecycleRuntimeSandbox);
+  assert.ok(lifecycleRuntimeSandbox.lifecycleStore, "lifecycle store module loads without DATABASE_URL");
+} finally {
+  if (savedDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+  else process.env.DATABASE_URL = savedDatabaseUrl;
+  if (savedLifecycleUrl === undefined) delete process.env.COVE_LIFECYCLE_DATABASE_URL;
+  else process.env.COVE_LIFECYCLE_DATABASE_URL = savedLifecycleUrl;
+}
+
+reset();
+const disabledPost = sandbox.createSessionPost({
+  lifecycle: {
+    checkDevice: async () => { throw new Error("must not be called when enforcement is disabled"); },
+    recordDecision: async () => { throw new Error("must not be called when enforcement is disabled"); },
+    recordUnknownDenial: async () => { throw new Error("must not be called when enforcement is disabled"); },
+    recordMismatchDenial: async () => { throw new Error("must not be called when enforcement is disabled"); },
+  },
+  fetchImpl,
+  enforcementEnabled: false,
+});
+assert.equal((await disabledPost(validReq())).body.user_id, "@alex:matrix.test");
+assert.equal(calls.synapse.length, 1, "login reaches Synapse without invoking lifecycle DB when disabled");
+assert.equal(calls.cookies.length, 1);
 
 for (const deniedState of ["revoked", "unknown", "mismatch"]) {
   reset();
@@ -232,7 +307,7 @@ assert.match(dbSource, /append_device_event/);
 const storeSource = dbSource
   .replace('import type { Pool } from "pg";', "")
   .replace(
-    'import { lifecyclePool } from "@/db";',
+    'import { lifecyclePool } from "@/db/lifecycle-pool";',
     "const lifecyclePool = mockPool;",
   )
   .replace("export const lifecycleStore", "const lifecycleStore");
@@ -259,10 +334,18 @@ assert.equal(
   JSON.stringify(["@alex': SELECT true;--:matrix.test", "COVE_' OR TRUE --"]),
 );
 assert.match(sqlCalls[0].sql, /\$1/);
+reset();
+const unavailableLifecycle = storeSandbox.createLifecycleStore(null);
+const enforcedPost = sandbox.createSessionPost({
+  lifecycle: unavailableLifecycle,
+  fetchImpl,
+  enforcementEnabled: true,
+});
+assert.equal((await enforcedPost(validReq())).status, 503, "enabled lifecycle enforcement fails closed without its DB");
+assert.equal(calls.synapse.length, 0, "unavailable lifecycle DB blocks Synapse login");
+assert.equal(calls.cookies.length, 0, "unavailable lifecycle DB issues no session cookie");
 await assert.rejects(
-  storeSandbox
-    .createLifecycleStore(null)
-    .checkDevice("@alex:matrix.test", "COVE_A"),
+  unavailableLifecycle.checkDevice("@alex:matrix.test", "COVE_A"),
   /not configured/,
 );
 console.log("lifecycle session route checks passed");

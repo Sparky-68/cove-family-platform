@@ -45,11 +45,12 @@ export function DeviceTrustShield({
   const refreshGeneration = useRef(0);
   const refreshRef = useRef<() => void>(() => undefined);
   const crypto = client.getCrypto();
+  const currentUserId = client.getUserId();
 
   const refresh = useCallback(async () => {
     const generation = ++refreshGeneration.current;
     setTrustState("grey");
-    if (!crypto || people.length === 0) {
+    if (!crypto || !currentUserId || people.length === 0) {
       setTrustState("grey");
       setIncomingCount(0);
       return;
@@ -66,7 +67,7 @@ export function DeviceTrustShield({
         }
       }
 
-      const requests = people.flatMap((userId) => crypto.getVerificationRequestsToDeviceInProgress(userId));
+      const requests = crypto.getVerificationRequestsToDeviceInProgress(currentUserId);
       for (const request of requests) {
         if (!requestListeners.current.has(request)) {
           const onChange = () => refreshRef.current();
@@ -89,16 +90,14 @@ export function DeviceTrustShield({
       setTrustState("grey");
       setIncomingCount(0);
     }
-  }, [crypto, people]);
+  }, [crypto, currentUserId, people]);
   useEffect(() => {
     if (!crypto) return;
     refreshRef.current = () => void refresh();
     const generation = refreshGeneration;
     const listeners = requestListeners.current;
     const relevantPeople = new Set(people);
-    const onVerificationRequest = (request: VerificationRequest) => {
-      if (relevantPeople.has(request.otherUserId)) void refresh();
-    };
+    const onVerificationRequest = (_request: VerificationRequest) => void refresh();
     const onDevicesUpdated = (userIds: string[]) => {
       if (userIds.some((userId) => relevantPeople.has(userId))) void refresh();
     };
