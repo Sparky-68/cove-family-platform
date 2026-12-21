@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import type { VerificationRequest } from "matrix-js-sdk/lib/crypto-api/verification.js";
+import { deleteOwnDevice } from "./device-revocation";
 import { SasVerificationPanel } from "./sas-verification-panel";
 
 type Identity = { user: string; id: string; key: string; verified: boolean };
@@ -32,6 +33,8 @@ export function Devices({
   const [devices, set] = useState<Identity[]>([]);
   const [status, show] = useState("");
   const [active, setActive] = useState<ActiveVerification>();
+  const [removing, setRemoving] = useState<Identity | undefined>();
+  const [password, setPassword] = useState("");
   const crypto = client.getCrypto()!;
   const currentUser = client.getUserId();
 
@@ -139,6 +142,29 @@ export function Devices({
     );
   }
 
+  async function remove(identity: Identity) {
+    if (!removing) return;
+    show("Removing device…");
+    try {
+      await deleteOwnDevice(client, identity.id, password);
+      setRemoving(undefined);
+      setPassword("");
+      // Re-list so the removed device disappears from the panel.
+      await load();
+      show(
+        `Device ${identity.id} was removed and its sessions revoked. ` +
+          "If its password may be known to someone else, reset this account's " +
+          "password with logout_devices (see SECURITY.md runbook).",
+      );
+    } catch (error) {
+      show(
+        error instanceof Error && error.message.length < 180
+          ? error.message
+          : "Could not remove the device.",
+      );
+    }
+  }
+
   if (active)
     return (
       <SasVerificationPanel
@@ -176,6 +202,44 @@ export function Devices({
                 {userVerification ? "Verify user with SAS" : "Verify device with SAS"}
               </button>
             )}
+            {!userVerification &&
+              (removing?.id === device.id ? (
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void remove(device);
+                  }}
+                >
+                  <input
+                    type="password"
+                    value={password}
+                    placeholder="Account password"
+                    aria-label="Account password to confirm device removal"
+                    onChange={(event) => setPassword(event.target.value)}
+                  />
+                  <button type="submit" className="primary">
+                    Confirm removal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRemoving(undefined);
+                      setPassword("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </form>
+              ) : (
+                <button
+                  onClick={() => {
+                    setRemoving(device);
+                    setPassword("");
+                  }}
+                >
+                  Remove device
+                </button>
+              ))}
           </div>
         );
       })}

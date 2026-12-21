@@ -133,6 +133,13 @@ This GitHub repository is private and is the intended permanent project home.
 
 **Cut from earlier plans (documented residuals, not built):** the `cove_lifecycle` database/tombstone/operator-auth design (DEVICE-LIFECYCLE-DESIGN.md retained as reference only), enrollment service and server-issued device IDs, per-room key-policy engine, further CSP/limits tuning, APNs/push hardening (separate iOS repo), MFA/passkeys (future, would replace the password as root credential).
 
+## 2026-12-21 — Core #10: self-service device revocation (runbook model)
+
+- **Confirmed shape (owner):** runbook, no new database. Synapse is the device registry. Implementation: `src/app/device-revocation.ts` (UIA `m.login.password` auth dict via the pinned SDK's `client.deleteDevice(deviceId, auth)` — client.d.ts:3214 — through the COVE gateway's existing `devices` allowlist), with guardrails: current device refused (that is logout), password required before any call, clear failure mapping (M_FORBIDDEN → "Password check failed. The device was not removed."), generic failure never claims success. `devices.tsx` shows "Remove device" on own devices with an inline password confirmation form.
+- **Runbook documented in SECURITY.md:** remove device (tokens revoked) → if password may be compromised, admin resets the password with `logout_devices: true` → re-login and SAS re-verify. Accepted residuals recorded: deleted device IDs can be recreated by login with the old ID + password (closed operationally by password rotation), UIA failures throttled by Synapse only, password remains the root credential (MFA/passkeys frozen as future replacement).
+- **Tests:** `tests/device-revocation.test.mjs` 8/8 mock tests (auth dict shape, current-device refusal, password required, wrong-password mapping, generic failure honesty, empty id/user guards). Mock-level: the SDK call is faked; real Synapse UIA deletion remains a staging test.
+- **Validation:** revocation 8/8; typecheck and lint clean.
+
 ## Development history and reviewed variants
 
 Three distinct implementations have been discussed/reviewed. Do not merge their assumptions:

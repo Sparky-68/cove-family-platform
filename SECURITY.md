@@ -22,7 +22,18 @@ First controls: isolated preview/live modes, closed account provisioning, restri
 4. **Block public exposure:** run a real Docker/Portainer/Umbrel rehearsal, inspect permissions and network boundaries, test supported CPU and upgrades, review logs and secrets handling, tighten CSP, validate input limits, server-side authorization and rate controls, and exercise full off-host disaster recovery, including independent client key recovery. Do not expose administrative tools. Set monitoring for failed sync, login throttling, disk exhaustion and backup failures.
 5. **Reliability:** web currently uses a live timeline with initial limit 100, not a complete searchable archive. No durable offline outbox, historical pagination, encrypted web attachments or persistent verified-device list. Temporary device accumulation needs cleanup. Direct and group receipt semantics, larger groups, time changes, long outages, concurrent sign-ins, membership rotation and sustained load need more work.
 
-## Browser device lifecycle — current release blocker
+## Browser device lifecycle — runbook model (owner decision 21 December 2026)
+
+The earlier proposed `cove_lifecycle` database, tombstones and operator-auth system (see DEVICE-LIFECYCLE-DESIGN.md, retained as reference) were **cut by owner decision** in favour of manageable administration: Synapse is the device registry, and revocation is a runbook.
+
+**Revocation runbook (lost or stolen device):**
+1. Remove the device in COVE's device panel (self-service, password re-entry via Synapse UIA). Synapse revokes its access tokens immediately.
+2. If the password may be compromised: the family admin resets that member's password with `logout_devices: true` (Synapse admin API `POST /_synapse/admin/v1/reset_password/{user_id}`), then the member re-logs on trusted devices.
+3. Re-verify remaining devices with SAS.
+
+**Accepted residuals:** COVE still cannot reject a deleted device ID at login (login with the old ID + password recreates a device) — closed operationally by step 2; UIA failures are throttled by Synapse only; the password remains the root credential (MFA/passkeys are a future replacement, not an addition). No COVE-side registry, enrollment service or operator auth is planned.
+
+## Browser device lifecycle — earlier analysis (superseded by the runbook model)
 
 COVE retains a stable, non-secret browser device ID and sends it as Matrix `device_id` during password login. This is not a device credential. Matrix login can reuse a known ID (invalidating its previous access token) or create a new device when the ID is unknown. A password holder who obtains another browser's ID can therefore displace its active token. COVE has no durable server-side device registry or revoked-device tombstone, so it cannot reject a deleted ID before Synapse login. The session gateway now validates the returned Synapse user/device/token fields and best-effort logs out any returned token if the response is malformed or the device ID differs from the requested ID; this cleanup does not replace registry enforcement.
 
