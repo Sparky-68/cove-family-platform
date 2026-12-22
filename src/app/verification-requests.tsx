@@ -7,6 +7,7 @@ import {
   VerificationPhase,
   type VerificationRequest,
 } from "matrix-js-sdk/lib/crypto-api/verification.js";
+import { answeredRequests, rememberAnswered } from "./answered-requests";
 import { personConfirmed } from "./person-status";
 import { SasVerificationPanel } from "./sas-verification-panel";
 import type { VerificationRequestQueue } from "./verification-request-queue";
@@ -35,7 +36,8 @@ export function VerificationRequests({
     const received = (request: VerificationRequest) => {
       if (
         request.phase === VerificationPhase.Done ||
-        request.phase === VerificationPhase.Cancelled
+        request.phase === VerificationPhase.Cancelled ||
+        (request.transactionId && answeredRequests().includes(request.transactionId))
       )
         return;
       const incoming = { request, key: ++nextKey.current };
@@ -57,6 +59,7 @@ export function VerificationRequests({
 
   function close(incoming: IncomingRequest) {
     const { request } = incoming;
+    rememberAnswered(request.transactionId);
     if (
       request.phase !== VerificationPhase.Done &&
       request.phase !== VerificationPhase.Cancelled
@@ -70,6 +73,7 @@ export function VerificationRequests({
 
   async function complete(incoming: IncomingRequest) {
     const { request } = incoming;
+    rememberAnswered(request.transactionId);
     let message =
       "SAS finished, but the trust status could not be confirmed. Recheck the device before relying on it.";
     try {
