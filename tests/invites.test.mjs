@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { isValidPassword, isValidToken, isValidUsername, normalizeUsername } from "../src/app/api/invites/protocol.ts";
+import { isValidPassword, isValidToken, isValidUsername, normalizeUsername, suggestUsername } from "../src/app/api/invites/protocol.ts";
 import { generateToken, hashToken, registrationMac } from "../src/app/api/invites/tokens.ts";
 
 test("tokens are valid, unique and stored only as a digest", () => {
@@ -28,4 +28,9 @@ test("verifying someone without a recovery key explains what to do", async () =>
   const text = startErrorMessage(new Error("unknown userId @tom:matrix.example"), "@tom:matrix.example");
   assert.match(text, /^tom hasn't created a recovery key yet/);
   assert.equal(startErrorMessage(new Error("other"), "@tom:x"), "other");
+});
+test("a username is suggested from the person's name", () => {
+  assert.equal(suggestUsername("Zoë Smith"), "zoe");
+  assert.equal(suggestUsername("  Mary-Ann  "), "maryann");
+  assert.equal(suggestUsername(""), "");
 });

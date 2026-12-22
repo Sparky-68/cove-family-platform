@@ -1,40 +1,30 @@
-import test, { describe } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import { applyDeviceKeySharingPolicy } from "../src/app/device-policy.ts";
 
-describe("applyDeviceKeySharingPolicy", () => {
-  test("enables the global unverified-device blacklist", () => {
-    const crypto = { globalBlacklistUnverifiedDevices: false };
-    assert.equal(applyDeviceKeySharingPolicy(crypto), true);
-    assert.equal(crypto.globalBlacklistUnverifiedDevices, true);
-  });
+const make = (over = {}) => ({
+  globalBlacklistUnverifiedDevices: false,
+  modes: [],
+  setDeviceIsolationMode(mode) {
+    this.modes.push(mode);
+  },
+  ...over,
+});
 
-  test("is idempotent and keeps the flag set", () => {
-    const crypto = { globalBlacklistUnverifiedDevices: true };
-    assert.equal(applyDeviceKeySharingPolicy(crypto), true);
-    assert.equal(applyDeviceKeySharingPolicy(crypto), true);
-    assert.equal(crypto.globalBlacklistUnverifiedDevices, true);
-  });
-
-  test("reports failure when the write does not take effect", () => {
-    // A future SDK that silently drops the write must fail loudly.
-    const crypto = {
-      get globalBlacklistUnverifiedDevices() {
-        return false;
-      },
-      set globalBlacklistUnverifiedDevices(_v) {
-        /* drop */
-      },
-    };
-    assert.equal(applyDeviceKeySharingPolicy(crypto), false);
-  });
-
-  test("touches nothing except the blacklist flag", () => {
-    const crypto = {
-      globalBlacklistUnverifiedDevices: false,
-      otherSetting: "untouched",
-    };
-    applyDeviceKeySharingPolicy(crypto);
-    assert.equal(crypto.otherSetting, "untouched");
-  });
+test("shares keys only with signed devices, and keeps the strict fallback on", () => {
+  const crypto = make();
+  const mode = { kind: 1 };
+  assert.equal(applyDeviceKeySharingPolicy(crypto, mode), true);
+  assert.deepEqual(crypto.modes, [mode]);
+  assert.equal(crypto.globalBlacklistUnverifiedDevices, true);
+});
+test("reports failure when the fallback flag does not take effect", () => {
+  const crypto = {
+    get globalBlacklistUnverifiedDevices() {
+      return false;
+    },
+    set globalBlacklistUnverifiedDevices(_v) {},
+    setDeviceIsolationMode() {},
+  };
+  assert.equal(applyDeviceKeySharingPolicy(crypto, {}), false);
 });

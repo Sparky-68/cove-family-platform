@@ -44,6 +44,12 @@ export function normalizeUsername(value: string): string {
   return value.trim().toLowerCase();
 }
 
+/** A starting username from someone's name: "Zoë Smith" becomes "zoe". */
+export function suggestUsername(name: string): string {
+  const first = name.trim().split(/\s+/)[0] ?? "";
+  return first.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20);
+}
+
 /** Matches Synapse's password policy in this deployment (16..512 characters). */
 export function isValidPassword(value: unknown): value is string {
   return typeof value === "string" && value.length >= 16 && value.length <= 512;

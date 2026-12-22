@@ -1,35 +1,32 @@
 /**
- * Device key-sharing policy for COVE web sessions.
+ * Who COVE shares message keys with.
  *
- * Decision (P2): COVE uses the SDK's GLOBAL unverified-device blacklist as the
- * single default. Every room inherits `globalBlacklistUnverifiedDevices = true`,
- * so Megolm room keys are never shared with devices that are not SAS-verified
- * (or cross-signed once cross-signing exists). Room-level policy is NOT set per
- * room: the SDK documents the global flag as the default for rooms without an
- * explicit room-level policy, and mixing per-room overrides would create
- * inconsistent sharing behaviour across rooms as membership changes.
+ * Every phone or browser must be signed by its owner's account identity, which
+ * happens when they save their recovery key. COVE never encrypts to, or shows
+ * messages from, a device that isn't. This is the SDK's
+ * OnlySignedDevicesIsolationMode ("exclude insecure devices", MSC4153).
  *
- * This must be applied immediately after `initRustCrypto()` and before
- * `startClient()`: key sharing can begin as soon as the sync loop processes
- * room state, so no outbound room-key event must ever observe the SDK default
- * (`false`).
+ * The emoji check between two people is optional. Without it, COVE trusts the
+ * family's own server the first time it says which identity belongs to whom.
+ * Someone who controlled that server could lie at that point; the emoji check
+ * is what rules that out. Once a person has been checked, sending fails if
+ * their identity later changes.
  *
- * The check reads back the value after writing so a future SDK change that
- * silently drops the write fails loudly instead of sharing keys by default.
+ * Must be applied after initRustCrypto() and before startClient(), so no key is
+ * ever shared under the SDK's looser default. The blacklist flag stays on: the
+ * SDK ignores it in this mode, and it fails closed if the mode is ever dropped.
  */
-
-/** Structural subset of matrix-js-sdk's CryptoApi used by the policy. */
-export type DeviceKeySharingTarget = {
+export type DeviceKeySharingTarget<Mode> = {
   globalBlacklistUnverifiedDevices: boolean;
+  setDeviceIsolationMode(mode: Mode): void;
 };
 
-/**
- * Apply the fail-closed key-sharing policy and return true only when the
- * read-back confirms it took effect.
- */
-export function applyDeviceKeySharingPolicy(
-  crypto: DeviceKeySharingTarget,
+/** Returns true only when the read-back confirms the fallback flag took effect. */
+export function applyDeviceKeySharingPolicy<Mode>(
+  crypto: DeviceKeySharingTarget<Mode>,
+  onlySignedDevices: Mode,
 ): boolean {
   crypto.globalBlacklistUnverifiedDevices = true;
+  crypto.setDeviceIsolationMode(onlySignedDevices);
   return crypto.globalBlacklistUnverifiedDevices === true;
 }

@@ -59,7 +59,7 @@ export function Devices({
       set(list);
       show(
         list.length
-          ? "Use SAS verification to compare both devices. Acceptance alone does not verify a device."
+          ? "Optional. Sit together, or call each other, and check that both screens show the same emojis."
           : "No other devices found.",
       );
     } catch {
@@ -177,7 +177,7 @@ export function Devices({
   return (
     <>
       <button className="option" onClick={() => void load()}>
-        Check member devices
+        Do the emoji check
       </button>
       <p>{status}</p>
       {devices.map((device) => {
@@ -195,7 +195,7 @@ export function Devices({
                 disabled={Boolean(active)}
                 onClick={() => void start(device)}
               >
-                {userVerification ? "Verify user with SAS" : "Verify device with SAS"}
+                {userVerification ? "Compare emojis" : "Compare emojis with my other device"}
               </button>
             )}
             {!userVerification &&
