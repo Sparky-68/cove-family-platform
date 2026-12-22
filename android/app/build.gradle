@@ -1,0 +1,18 @@
+plugins { id "com.android.application" }
+
+android {
+    namespace "uk.familychat.cove"
+    compileSdk 36
+    defaultConfig {
+        applicationId "uk.familychat.cove"
+        minSdk 26
+        targetSdk 36
+        // Raise both for every APK handed out, or phones refuse to update.
+        versionCode 1
+        versionName "1.0"
+    }
+    // Left unsigned here: the signing key is kept out of the repository.
+    buildTypes { release { minifyEnabled true; proguardFiles getDefaultProguardFile("proguard-android-optimize.txt") } }
+}
+
+dependencies { implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.6.2" }

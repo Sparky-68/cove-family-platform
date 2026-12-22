@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "uk.familychat.cove",
+      "sha256_cert_fingerprints": ["4C:D6:D1:B5:37:0E:3B:3F:B0:B4:A6:E6:AF:95:11:DC:10:CD:F6:15:46:F0:25:94:6D:A5:EA:32:67:F0:9D:21"]
+    }
+  }
+]

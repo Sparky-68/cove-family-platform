@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">COVE</string>
+    <string name="host" translatable="false">cove.familychat.uk</string>
+    <string name="site" translatable="false">https://cove.familychat.uk/</string>
+    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://cove.familychat.uk\"}}]</string>
+    <color name="bar">#FFFFFF</color>
+    <color name="splash">#F3F8FD</color>
+    <color name="icon">#2478EF</color>
+</resources>
