@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { GAMES, play, type Kind } from "./game-rules";
 import type { Call } from "./family";
+import { League } from "./league";
 
 export type Game = {
   id: string;
@@ -41,6 +42,7 @@ export function Games({
 }) {
   const [id, setId] = useState("");
   const [kind, setKind] = useState<Kind>();
+  const [table, setTable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -132,8 +134,21 @@ export function Games({
       </>
     );
 
+  if (table)
+    return (
+      <>
+        <button className="option goBack" onClick={() => setTable(false)}>
+          <ArrowLeft size={18} /> League table
+        </button>
+        <League call={call} me={me} />
+      </>
+    );
+
   return (
     <>
+      <button className="option" onClick={() => setTable(true)}>
+        🏆 League table <ChevronRight />
+      </button>
       {games.map((g) => (
         <button className="option" key={g.id} onClick={() => setId(g.id)}>
           <span className="what">

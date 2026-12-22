@@ -69,3 +69,33 @@ export function play(kind: Kind, moves: number[]): Board | null {
     over: winner !== null || moves.length === cells.length,
   };
 }
+
+export type Standing = { name: string; won: number; drawn: number; lost: number };
+
+/** League tables, one per game: most wins first, then fewest losses. */
+export function league(
+  games: { kind: Kind; first: string; second: string; moves: number[] }[],
+): Record<Kind, Standing[]> {
+  const tables = {} as Record<Kind, Standing[]>;
+  for (const kind of Object.keys(GAMES) as Kind[]) {
+    const people = new Map<string, Standing>();
+    const of = (name: string) => {
+      if (!people.has(name)) people.set(name, { name, won: 0, drawn: 0, lost: 0 });
+      return people.get(name)!;
+    };
+    for (const g of games) {
+      const board = g.kind === kind ? play(kind, g.moves) : null;
+      if (!board?.over) continue;
+      const players = [of(g.first), of(g.second)];
+      if (board.winner === null) for (const p of players) p.drawn++;
+      else {
+        players[board.winner].won++;
+        players[1 - board.winner].lost++;
+      }
+    }
+    tables[kind] = [...people.values()].sort(
+      (a, b) => b.won - a.won || a.lost - b.lost || b.drawn - a.drawn || a.name.localeCompare(b.name),
+    );
+  }
+  return tables;
+}

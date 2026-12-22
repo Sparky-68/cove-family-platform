@@ -902,7 +902,7 @@ footer form {
 }
 .family {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, auto);
   gap: 8px;
   margin-top: 12px;
 }
@@ -910,8 +910,11 @@ footer form {
   background: #ebf3ff;
   color: var(--blue);
   border-radius: 12px;
-  padding: 11px;
+  padding: 11px 6px;
+  gap: 6px;
+  font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
 }
 .family b {
   background: var(--blue);
@@ -1027,4 +1030,71 @@ footer form {
 }
 .option.goBack > svg {
   margin-left: 0;
+}
+.photo.sealed {
+  max-width: 100%;
+  margin: 2px 0 6px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #dbe7f5;
+  color: #607189;
+  font-size: 13px;
+}
+.photo.sealed img {
+  height: 100%;
+}
+.savePhoto {
+  position: absolute;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  background: white;
+  color: var(--blue);
+  border-radius: 24px;
+  padding: 12px 20px;
+  font-weight: 600;
+}
+.offered {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+.offered img {
+  max-height: 45vh;
+  max-width: 100%;
+  border-radius: 12px;
+  object-fit: contain;
+}
+.told {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  color: var(--ink) !important;
+}
+.told svg {
+  color: #30a46c;
+}
+.league {
+  width: 100%;
+  margin: 8px 0 20px;
+  text-align: center;
+}
+.league caption {
+  text-align: left;
+  font: 800 17px "Manrope Variable";
+  padding: 6px 0;
+}
+.league th:first-child {
+  text-align: left;
+}
+.league thead {
+  color: var(--gray);
+  font-size: 12px;
+}
+.league th,
+.league td {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.league .me {
+  color: var(--blue);
 }

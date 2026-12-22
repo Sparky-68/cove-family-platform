@@ -36,7 +36,8 @@ async function handle(req: NextRequest) {
       const id = req.nextUrl.searchParams.get("id");
       if (!isId(id)) return error(400);
       if (req.method === "DELETE") {
-        await pool.query("DELETE FROM games WHERE id = $1 AND $2 IN (first, second)", [id, me]);
+        // Finished games count in the league, so they stay.
+        await pool.query("DELETE FROM games WHERE id = $1 AND NOT over AND $2 IN (first, second)", [id, me]);
       } else {
         const { move, after } = await req.json().catch(() => ({}));
         const { rows } = await pool.query<Row>(

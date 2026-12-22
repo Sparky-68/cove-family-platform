@@ -10,6 +10,7 @@ import { normalizeUsername } from "./api/invites/protocol";
 import { restoreDeviceKeys } from "./device-repair";
 import { applyDeviceKeySharingPolicy } from "./device-policy";
 import { deviceName, isInstalled } from "./installed";
+import { photoFrom, type Photo } from "./photo-crypto";
 import { makeSecretStorageCallbacks, recoveryKeySlot } from "./recovery";
 import { VerificationRequestQueue } from "./verification-request-queue";
 export type Message = {
@@ -18,6 +19,7 @@ export type Message = {
   text: string;
   time: string;
   pic?: string;
+  photo?: Photo;
   heart?: boolean;
   day?: string;
   /** Receive-side authenticity state; absent until enrichment resolves. */
@@ -192,8 +194,11 @@ async function connect(
         for (const e of room.getLiveTimeline().getEvents()) {
           if (!e.isEncrypted() || !e.getId() || e.status) continue;
           const date = new Date(e.getTs());
-          const text =
-            e.isDecryptionFailure() || e.getType() === "m.room.encrypted"
+          const photo =
+            e.getType() === "m.room.message" ? photoFrom(e.getContent()) : null;
+          const text = photo
+            ? ""
+            : e.isDecryptionFailure() || e.getType() === "m.room.encrypted"
               ? // The sender's app holds keys back from a device that isn't set up,
                 // and never sends them later, so say it can't be fixed here.
                 e.decryptionFailureReason ===
@@ -209,6 +214,7 @@ async function connect(
             messages.push({
               id: e.getId()!,
               text,
+              photo: photo ?? undefined,
               from: e.getSender() === user_id ? "You" : e.getSender()!,
               time: time(date),
               day:
@@ -296,7 +302,8 @@ async function connect(
     throw Error("Encrypted session unavailable.");
   }
 }
-export async function send(c: MatrixClient, id: string, text: string) {
+/** Refuse to send anything into a chat that isn't joined and encrypted. */
+export async function assertCanSend(c: MatrixClient, id: string) {
   const room = c.getRoom(id);
   if (
     room?.getMyMembership() !== "join" ||
@@ -305,6 +312,9 @@ export async function send(c: MatrixClient, id: string, text: string) {
     !(await c.getCrypto()?.isEncryptionEnabledInRoom(id))
   )
     throw Error();
+}
+export async function send(c: MatrixClient, id: string, text: string) {
+  await assertCanSend(c, id);
   await c.sendTextMessage(id, text);
 }
 export async function create(c: MatrixClient, name: string, typed: string[]) {

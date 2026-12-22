@@ -22,6 +22,7 @@
     "test:answered-requests": "node --experimental-strip-types --test tests/answered-requests.test.mjs",
     "test:invites": "node --experimental-strip-types --test tests/invites.test.mjs",
     "test:family": "node --experimental-strip-types --test tests/family.test.mjs",
+    "test:photos": "node --experimental-strip-types --test tests/photos.test.mjs",
     "test:push": "node --experimental-strip-types --test tests/push.test.mjs",
     "audit:deps": "npm audit --audit-level=high"
   },

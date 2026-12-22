@@ -26,6 +26,7 @@ jobs:
       - run: npm run test:answered-requests
       - run: npm run test:push
       - run: npm run test:family
+      - run: npm run test:photos
       - run: npm run test:csp
       - run: npm run test:edge
       - run: npm run test:authenticity

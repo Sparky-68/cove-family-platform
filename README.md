@@ -32,7 +32,7 @@ These are staging instructions for a Linux Docker **standalone** endpoint, not S
 
 ## Umbrel app: backups and restore
 
-The `backup` container writes `cove-<UTC time>.tar.gz` to `Downloads/COVE-backups` when the app starts and every 6 hours, keeping the newest 14. Off-site copies are made by whatever backs up that folder. Archives are not encrypted themselves and hold password hashes, sign-in tokens and message metadata, so the off-site job must encrypt. Messages inside stay end-to-end encrypted: each person still needs their own recovery key.
+The `backup` container writes `cove-<UTC time>.tar.gz` to `Downloads/COVE-backups` when the app starts and every 6 hours, keeping the newest 14. Photos are encrypted and never change, so they are copied once into `Downloads/COVE-backups/photos`, which every archive shares and nothing is ever deleted from. Keep that folder with the archives: a restore needs both. Archives from before 0.8.0 carry their own photos and still restore. Off-site copies are made by whatever backs up that folder. Archives are not encrypted themselves and hold password hashes, sign-in tokens and message metadata, so the off-site job must encrypt. Messages inside stay end-to-end encrypted: each person still needs their own recovery key.
 
 To restore: install COVE, put the archive in `Downloads/COVE-backups`, then run this on the Umbrel. It **replaces** all current COVE data.
 
@@ -59,6 +59,10 @@ Notifications: the browser subscription is stored in that session's Synapse push
 ## Family calendar and games
 
 Both live in `src/app/family` with their rules in plain modules, and are stored in the `cove` database, so backups include them. Unlike chats they are **not** end-to-end encrypted: whoever runs the server can read them. Everyone in the family shares one calendar and can change any entry. The server checks every game move. To add a two-player game, extend `game-rules.ts`. "Your turn" notifications go from the web server straight to the phones in the `phones` table.
+
+## Photos in chats
+
+Photos use Matrix's standard encrypted attachments (`src/app/photo-crypto.ts`): the phone shrinks the picture to 2048 pixels, which also removes its location data, encrypts it with a fresh key and uploads only ciphertext through `/api/photos`. The key travels inside the end-to-end encrypted message. The server still sees who uploaded a file, when, and its size.
 
 ## Native iPhone app — alternative, unbuilt
 

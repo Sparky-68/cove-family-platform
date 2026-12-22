@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { CalendarDays, Gamepad2, X } from "lucide-react";
+import { CalendarDays, Gamepad2, House, X } from "lucide-react";
 import { Calendar } from "./calendar";
+import { Home, type HomeChat } from "./home";
 import { Games, isMyTurn, type Game } from "./games";
 
 /** Same-origin JSON call that carries this device's session. */
@@ -11,17 +12,21 @@ export type Call = (
   body?: unknown,
 ) => Promise<{ ok: boolean; status: number; data: unknown }>;
 
-/** The Calendar and Games buttons above the chats, and what they open. */
+/** The Calendar, Games and I'm home buttons above the chats, and what they open. */
 export function Family({
   device,
   user,
   people,
+  chats,
+  sayHome,
 }: {
   device: string;
   user: string;
   people: string[];
+  chats: HomeChat[];
+  sayHome: (chat: string) => Promise<void>;
 }) {
-  const [open, setOpen] = useState<"" | "Calendar" | "Games">("");
+  const [open, setOpen] = useState<"" | "Calendar" | "Games" | "I'm home">("");
   const [games, setGames] = useState<Game[]>([]);
   const me = user.slice(1).split(":")[0];
 
@@ -87,6 +92,9 @@ export function Family({
           <Gamepad2 size={18} /> Games
           {turns > 0 && <b aria-label={`${turns} waiting for you`}>{turns}</b>}
         </button>
+        <button onClick={() => setOpen("I'm home")}>
+          <House size={18} /> I&apos;m home
+        </button>
       </div>
       {open && (
         <div className="overlay" onClick={() => setOpen("")}>
@@ -99,6 +107,8 @@ export function Family({
             </div>
             {open === "Calendar" ? (
               <Calendar call={call} />
+            ) : open === "I'm home" ? (
+              <Home chats={chats} send={sayHome} />
             ) : (
               <Games call={call} me={me} people={others} games={games} setGames={setGames} />
             )}

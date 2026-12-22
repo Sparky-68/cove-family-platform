@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { eventsOn, isDay, occursOn, parseEvent } from "../src/app/family/calendar-rules.ts";
-import { play } from "../src/app/family/game-rules.ts";
+import { league, play } from "../src/app/family/game-rules.ts";
 
 const on = (day, repeats, when) => occursOn({ day, repeats }, when);
 
@@ -55,4 +55,22 @@ test("noughts and crosses can be won or drawn", () => {
   const draw = play("noughts", [0, 1, 2, 4, 3, 5, 7, 6, 8]);
   assert.equal(draw.winner, null);
   assert.ok(draw.over);
+});
+
+test("the league ranks by wins, then fewest losses, one table per game", () => {
+  const win = [0, 0, 1, 1, 2, 2, 3];
+  const g = (first, second, moves, kind = "connect4") => ({ kind, first, second, moves });
+  const t = league([
+    g("ann", "bob", win),
+    g("ann", "cat", win),
+    g("cat", "bob", win),
+    g("bob", "ann", [0]),
+    g("ann", "bob", [0, 1, 2, 4, 3, 5, 7, 6, 8], "noughts"),
+  ]);
+  assert.deepEqual(t.connect4, [
+    { name: "ann", won: 2, drawn: 0, lost: 0 },
+    { name: "cat", won: 1, drawn: 0, lost: 1 },
+    { name: "bob", won: 0, drawn: 0, lost: 2 },
+  ]);
+  assert.deepEqual(t.noughts.map((s) => s.drawn), [1, 1]);
 });

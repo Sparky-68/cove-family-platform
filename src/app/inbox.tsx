@@ -18,12 +18,15 @@ import {
   ShieldCheck,
   Image as Picture,
   LogOut,
+  Download,
   Heart,
   MessageCircle,
 } from "lucide-react";
 import { EmojiCheck } from "./devices";
 import { MyDevices } from "./my-devices";
 import { Family } from "./family/family";
+import { PhotoView } from "./photo-view";
+import { savePhoto, sendPhoto } from "./photos";
 import { InstallHint } from "./install-hint";
 import { Invites } from "./invites-panel";
 import { NotificationOffer, Notifications } from "./notifications-panel";
@@ -131,6 +134,8 @@ export default function Inbox({
     [busy, wait] = useState(false),
     [error, notify] = useState(""),
     [image, zoom] = useState(""),
+    // Photos picked but not yet sent, so a wrong tap can be taken back.
+    [offered, offer] = useState<{ file: File; url: string }[]>([]),
     [people, choose] = useState<string[]>([]),
     [large, enlarge] = useState(false),
     [reaction, react] = useState(""),
@@ -340,6 +345,34 @@ export default function Inbox({
       wait(false);
     }
   }
+  function withdraw() {
+    for (const p of offered) URL.revokeObjectURL(p.url);
+    offer([]);
+    notify("");
+  }
+  async function sendPhotos() {
+    if (busy) return;
+    if (!session) {
+      for (const p of offered) void submit(p.url);
+      return offer([]);
+    }
+    wait(true);
+    notify("");
+    let left = offered;
+    try {
+      // One at a time, in order. Whatever fails stays here to try again.
+      while (left.length) {
+        await sendPhoto(session.client, key, session.device, left[0].file);
+        URL.revokeObjectURL(left[0].url);
+        left = left.slice(1);
+        offer(left);
+      }
+    } catch {
+      notify("That photo didn't send. Check your signal and try again.");
+    } finally {
+      wait(false);
+    }
+  }
   async function start(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget),
@@ -474,6 +507,8 @@ export default function Inbox({
               device={session.device}
               user={session.user}
               people={chats.flatMap((c) => c.people)}
+              chats={chats.filter((c) => !c.invite && c.people.length > 1)}
+              sayHome={(id) => send(session.client, id, "🏠 I'm home!")}
             />
           )}
         </div>
@@ -509,11 +544,11 @@ export default function Inbox({
                         ) : (
                           <CheckCheck size={16} />
                         ))}
-                      {last?.pic && <Picture size={15} />}
+                      {(last?.pic || last?.photo) && <Picture size={15} />}
                       {c.invite
                         ? "Invitation"
                         : last?.text ||
-                          (last?.pic ? "Photo" : "No messages yet")}
+                          (last?.pic || last?.photo ? "Photo" : "No messages yet")}
                     </span>
                     {!!c.unread && <b>{c.unread}</b>}
                   </span>
@@ -669,6 +704,13 @@ export default function Inbox({
                             {!mine && m.trust && m.trust !== "unverified" && (
                               <AuthenticityBadge state={m.trust} />
                             )}
+                            {m.photo && session && (
+                              <PhotoView
+                                photo={m.photo}
+                                device={session.device}
+                                zoom={zoom}
+                              />
+                            )}
                             {m.pic && (
                               <button
                                 className="photo"
@@ -758,35 +800,26 @@ export default function Inbox({
               </button>
             ) : (
               <footer onClick={(e) => e.stopPropagation()}>
-                {!live && (
-                  <>
-                    <button
-                      className="attach"
-                      aria-label="Add photo"
-                      onClick={() => file.current?.click()}
-                    >
-                      <Plus />
-                    </button>
-                    <input
-                      hidden
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      ref={file}
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (
-                          f &&
-                          f.size <= 10000000 &&
-                          /^image\/(jpeg|png|webp)$/.test(f.type)
-                        )
-                          submit(URL.createObjectURL(f));
-                        else if (f)
-                          notify("Choose a JPG, PNG or WebP under 10 MB.");
-                        e.target.value = "";
-                      }}
-                    />
-                  </>
-                )}
+                <button
+                  className="attach"
+                  aria-label="Add photo"
+                  disabled={busy}
+                  onClick={() => file.current?.click()}
+                >
+                  <Plus />
+                </button>
+                <input
+                  hidden
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  ref={file}
+                  onChange={(e) => {
+                    const files = [...(e.target.files ?? [])].slice(0, 10);
+                    offer(files.map((f) => ({ file: f, url: URL.createObjectURL(f) })));
+                    e.target.value = "";
+                  }}
+                />
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -856,10 +889,42 @@ export default function Inbox({
           </div>
         )}
       </section>
+      {offered.length > 0 && (
+        <div className="overlay">
+          <div role="dialog" aria-label="Send photos">
+            <div className="heading">
+              <h2>To {chat?.name}</h2>
+              <button onClick={withdraw} disabled={busy} aria-label="Close">
+                <X />
+              </button>
+            </div>
+            <div className="offered">
+              {offered.map((p) => (
+                <img key={p.url} src={p.url} alt="Photo to send" />
+              ))}
+            </div>
+            {error && <p role="alert">{error}</p>}
+            <button className="primary" disabled={busy} onClick={() => void sendPhotos()}>
+              {busy ? "Sending…" : offered.length > 1 ? `Send ${offered.length} photos` : "Send photo"}
+            </button>
+          </div>
+        </div>
+      )}
       {(image || (panel && panel !== "search")) && (
         <div className="overlay" onClick={close}>
           {image ? (
-            <img alt="Shared photo" src={image} />
+            <>
+              <img alt="Shared photo" src={image} />
+              <button
+                className="savePhoto"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void savePhoto(image);
+                }}
+              >
+                <Download size={18} /> Save
+              </button>
+            </>
           ) : (
             <div
               role="dialog"
