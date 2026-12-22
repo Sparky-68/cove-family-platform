@@ -114,6 +114,13 @@ export default function Inbox({ live }: { live: boolean }) {
   const chat = chats.find((c) => c.id === id) ?? (!id ? chats[0] : undefined),
     key = chat?.id || "",
     draft = drafts[key] || "";
+  // Until the first sync lands the list is empty only because it hasn't loaded,
+  // which looks exactly like lost messages. Say so instead.
+  const loading = live && !chats.length && status !== "Connected";
+  const loadingText =
+    status === "Sync interrupted"
+      ? "Can't reach the chat server yet. Still trying."
+      : "Loading your messages…";
   const setDraft = (v: string) => write((d) => ({ ...d, [key]: v }));
   const visible = chats.filter(
     (c) =>
@@ -408,7 +415,9 @@ export default function Inbox({ live }: { live: boolean }) {
           })}
           {!visible.length && (
             <p className="empty">
-              {filter === "Unread"
+              {loading
+                ? loadingText
+                : filter === "Unread"
                 ? "All caught up"
                 : !chats.length
                   ? "Start a family conversation"
@@ -723,8 +732,18 @@ export default function Inbox({ live }: { live: boolean }) {
         ) : (
           <div className="welcome">
             <MessageCircle />
-            <h2>{status === "Connected" ? "Your family inbox" : status}</h2>
-            <button onClick={() => show("New message")}>New message</button>
+            <h2>
+              {loading
+                ? loadingText
+                : status === "Connected"
+                  ? "Your family inbox"
+                  : status}
+            </h2>
+            {loading ? (
+              <p>This can take a few minutes after a server restart.</p>
+            ) : (
+              <button onClick={() => show("New message")}>New message</button>
+            )}
           </div>
         )}
       </section>

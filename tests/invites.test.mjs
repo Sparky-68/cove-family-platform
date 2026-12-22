@@ -23,3 +23,9 @@ test("a phone-capitalised username becomes the one that was registered", () => {
   for (const typed of ["Tom", " tom ", "TOM"]) assert.equal(normalizeUsername(typed), "tom");
   assert.ok(isValidUsername(normalizeUsername("Tom ")));
 });
+test("verifying someone without a recovery key explains what to do", async () => {
+  const { startErrorMessage } = await import("../src/app/verification-error.ts");
+  const text = startErrorMessage(new Error("unknown userId @tom:matrix.example"), "@tom:matrix.example");
+  assert.match(text, /^tom hasn't created a recovery key yet/);
+  assert.equal(startErrorMessage(new Error("other"), "@tom:x"), "other");
+});

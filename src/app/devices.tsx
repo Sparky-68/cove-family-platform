@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import type { VerificationRequest } from "matrix-js-sdk/lib/crypto-api/verification.js";
 import { deleteOwnDevice } from "./device-revocation";
+import { startErrorMessage } from "./verification-error";
 import { SasVerificationPanel } from "./sas-verification-panel";
 
 type Identity = { user: string; id: string; key: string; verified: boolean };
@@ -12,11 +13,6 @@ type ActiveVerification = {
   identity: Identity;
   userVerification: boolean;
 };
-
-function verificationError(error: unknown): string {
-  if (error instanceof Error && error.message.length < 180) return error.message;
-  return "Could not start SAS verification. No trust was changed.";
-}
 
 export function Devices({
   client,
@@ -115,7 +111,7 @@ export function Devices({
         (await crypto.requestVerificationDM(identity.user, roomId));
       setActive({ request, identity, userVerification });
     } catch (error) {
-      show(verificationError(error));
+      show(startErrorMessage(error, identity.user));
     }
   }
 

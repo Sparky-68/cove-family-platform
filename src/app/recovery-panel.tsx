@@ -200,17 +200,28 @@ export function Recovery({ client, user }: { client: MatrixClient; user: string 
           {copied ? <Check size={16} /> : <Copy size={16} />}{" "}
           {copied ? "Copied" : "Copy key"}
         </button>
-        <div className="field" style={{ marginTop: 10 }}>
+        <label htmlFor="confirm-key" style={{ display: "block", fontWeight: 650, marginTop: 16 }}>
+          Now paste the key here to finish
+        </label>
+        <div>
           <input
-            placeholder="Type the key to confirm you saved it"
+            id="confirm-key"
+            style={{ background: "#fff", border: "2px solid #2478ef" }}
+            placeholder="Paste your recovery key"
             value={confirmText}
             onChange={(e) => setConfirmText(e.target.value)}
             autoComplete="off"
             spellCheck={false}
           />
         </div>
+        {confirmText.trim() && !recoveryKeyMatches(confirmText, shownKey) && (
+          <p className="bad" role="status">
+            That doesn&apos;t match the key above yet. Tap Copy key, then paste it again.
+          </p>
+        )}
         <button
-          className="option"
+          className="primary"
+          style={{ width: "100%" }}
           disabled={!recoveryKeyMatches(confirmText, shownKey)}
           onClick={confirmKeySave}
         >

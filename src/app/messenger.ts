@@ -1,5 +1,6 @@
 import type { MatrixClient, MatrixEvent } from "matrix-js-sdk";
 import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api/CryptoEvent.js";
+import { DecryptionFailureCode } from "matrix-js-sdk/lib/crypto-api/index.js";
 import type { VerificationRequest } from "matrix-js-sdk/lib/crypto-api/verification.js";
 import {
   authenticityFromEncryptionInfo,
@@ -148,7 +149,12 @@ export async function login(
           const date = new Date(e.getTs());
           const text =
             e.isDecryptionFailure() || e.getType() === "m.room.encrypted"
-              ? "Unable to decrypt on this device"
+              ? // The sender's app holds keys back until the two are verified, and
+                // never sends them later, so say that it can't be fixed here.
+                e.decryptionFailureReason ===
+                DecryptionFailureCode.MEGOLM_KEY_WITHHELD_FOR_UNVERIFIED_DEVICE
+                ? "Sent before you two were verified, so it can't be opened here"
+                : "Unable to decrypt on this device"
               : e.getType() === "m.room.message" &&
                   e.getContent().msgtype === "m.text"
                 ? e.getContent().body
@@ -256,9 +262,23 @@ export async function send(c: MatrixClient, id: string, text: string) {
     throw Error();
   await c.sendTextMessage(id, text);
 }
-export async function create(c: MatrixClient, name: string, people: string[]) {
+export async function create(c: MatrixClient, name: string, typed: string[]) {
   const sdk = await import("matrix-js-sdk");
+  const people = typed.map(normalizeUsername);
   if (!people.every((x) => /^[a-z0-9._=-]{1,64}$/.test(x))) throw Error();
+  // One private chat per person: reopen it rather than start a second one.
+  if (!name && people.length === 1) {
+    const pair = [c.getUserId(), `@${people[0]}:${c.getDomain()}`];
+    const existing = c.getRooms().find((room) => {
+      if (room.getMyMembership() !== "join") return false;
+      if (room.currentState.getStateEvents("m.room.name", "")?.getContent().name) return false;
+      const members = room
+        .getMembers()
+        .filter((m) => m.membership === "join" || m.membership === "invite");
+      return members.length === 2 && pair.every((id) => members.some((m) => m.userId === id));
+    });
+    if (existing) return existing.roomId;
+  }
   return (
     await c.createRoom({
       name: name || undefined,

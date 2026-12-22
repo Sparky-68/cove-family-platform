@@ -2,7 +2,7 @@ manifestVersion: 1
 id: sparky-cove
 category: social
 name: COVE
-version: "0.4.1"
+version: "0.4.2"
 tagline: Private family chat
 description: >-
   Self-hosted family messaging on Matrix. Prototype: use test accounts only.

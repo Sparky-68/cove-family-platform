@@ -23,4 +23,4 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/sparky-68/cove-web:0.4.1
+          tags: ghcr.io/sparky-68/cove-web:0.4.2
