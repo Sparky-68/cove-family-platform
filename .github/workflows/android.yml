@@ -6,7 +6,7 @@ on:
   push:
     paths: [android/**, .github/workflows/android.yml]
 permissions:
-  contents: read
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -22,5 +22,11 @@ jobs:
           mkdir out
           "$tools/zipalign" -P 16 -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk out/cove-unsigned.apk
           cp "$tools/lib/apksigner.jar" out/
-      - uses: actions/upload-artifact@v4
-        with: {name: cove-android, path: out, retention-days: 7}
+      # Hand the unsigned build over on its own branch, replaced every time.
+      - run: |
+          cd out
+          git init -q -b android-build
+          git add .
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Unsigned Android build of $GITHUB_SHA"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" android-build
+        env: {TOKEN: "${{ github.token }}"}
