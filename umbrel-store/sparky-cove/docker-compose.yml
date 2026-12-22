@@ -80,7 +80,7 @@ services:
       SYNAPSE_URL: http://cove-synapse:8008
       REGISTRATION_SECRET_FILE: /config/registration-secret
       # Usernames allowed to create invite links, comma separated.
-      COVE_ADMINS: testone
+      COVE_ADMINS: testone,mark
     volumes:
       - ${APP_DATA_DIR}/data/web:/config:ro
     networks:
