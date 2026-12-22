@@ -12,6 +12,48 @@ import {
 
 const DEVICE_ID_PATTERN = /^COVE_[A-F0-9]{32}$/;
 
+const EIGHT_HOURS = 8 * 60 * 60;
+// Installed apps stay signed in, renewed each time they are opened.
+const THIRTY_DAYS = 30 * 24 * 60 * 60;
+
+function setSession(res: NextResponse, device: string, token: string, maxAge: number) {
+  res.cookies.set(cookie, JSON.stringify([device, token]), {
+    secure: true,
+    httpOnly: true,
+    sameSite: "strict",
+    path: "/",
+    maxAge,
+  });
+  return res;
+}
+
+/** Reopen an installed app: check its session still works and renew it. */
+export async function GET(req: NextRequest) {
+  const token = readSession(req);
+  if (!allowed(req) || !token) return error(401);
+  try {
+    const r = await fetch(`${server}/_matrix/client/v3/account/whoami`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8000),
+      redirect: "error",
+      cache: "no-store",
+    });
+    // Only Synapse rejecting the token means signed out. While it is still
+    // starting up, say so instead of sending people to the password screen.
+    if (!r.ok) return error(r.status === 401 ? 401 : 503);
+    const { user_id, device_id } = await r.json();
+    if (typeof user_id !== "string" || device_id !== req.headers.get("X-Cove-Device"))
+      return error(401);
+    const res = NextResponse.json(
+      { user_id, device_id },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+    return setSession(res, device_id, token, THIRTY_DAYS);
+  } catch {
+    return error(503);
+  }
+}
+
 export async function POST(req: NextRequest) {
   if (!allowed(req) || req.headers.get("content-type") !== "application/json")
     return error();
@@ -22,7 +64,7 @@ export async function POST(req: NextRequest) {
   if (ipResult.limited)
     return error(429, { "Retry-After": String(ipResult.retryAfter) });
   try {
-    const { user, password, deviceId } = await req.json();
+    const { user, password, deviceId, stay } = await req.json();
     if (
       typeof user !== "string" ||
       !/^[a-z0-9._=-]{1,64}$/.test(user) ||
@@ -85,14 +127,7 @@ export async function POST(req: NextRequest) {
       { user_id, device_id },
       { headers: { "Cache-Control": "no-store" } },
     );
-    res.cookies.set(cookie, JSON.stringify([device_id, access_token]), {
-      secure: true,
-      httpOnly: true,
-      sameSite: "strict",
-      path: "/",
-      maxAge: 28800,
-    });
-    return res;
+    return setSession(res, device_id, access_token, stay === true ? THIRTY_DAYS : EIGHT_HOURS);
   } catch {
     return error(503);
   }

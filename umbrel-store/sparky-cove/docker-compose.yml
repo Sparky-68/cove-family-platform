@@ -7,7 +7,7 @@ services:
       APP_PORT: 8082
 
   init:
-    image: ghcr.io/sparky-68/cove-web:0.4.2
+    image: ghcr.io/sparky-68/cove-web:0.5.0
     user: "0:0"
     command: ["node", "deploy/umbrel-init.mjs"]
     environment:
@@ -91,7 +91,7 @@ services:
       postgres: {condition: service_healthy}
 
   web:
-    image: ghcr.io/sparky-68/cove-web:0.4.2
+    image: ghcr.io/sparky-68/cove-web:0.5.0
     restart: on-failure
     command: ["sh", "-c", "DATABASE_URL=\"$$(cat /config/database-url)\" exec node server.js"]
     environment:
@@ -100,9 +100,13 @@ services:
       REGISTRATION_SECRET_FILE: /config/registration-secret
       # Usernames allowed to create invite links, comma separated.
       COVE_ADMINS: mark
+      VAPID_FILE: /config/vapid.json
+      PUSH_GATEWAY_URL: http://cove-web:3000/_matrix/push/v1/notify
     volumes:
       - ${APP_DATA_DIR}/data/web:/config:ro
+    # "default" lets it reach Apple's and Google's push services.
     networks:
+      default: {}
       private: {aliases: [cove-web]}
     depends_on:
       migrate: {condition: service_completed_successfully}

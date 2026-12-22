@@ -131,4 +131,19 @@ describe("deploy/edge.conf plaintext-send restriction", () => {
     assert.ok(route("/_matrix/client/v3/login").includes("limit_req"));
     assert.ok(proxied("/_matrix/client/v3/rooms/!room/messages"));
   });
+
+  test("nobody outside can register pushers or call the push gateway", () => {
+    for (const path of [
+      "/_matrix/client/v3/pushers/set",
+      "/_matrix/client/v3/pushers",
+      "/_matrix/client/api/v1/pushers/set",
+    ])
+      assert.equal(blocked(path), true, path);
+    const webBlock = code.slice(0, code.indexOf("server_name MATRIX_HOST"));
+    const rule = webBlock.match(/location ~\* (\S+) \{ return 404; \}/);
+    const pattern = new RegExp(rule[1], "i");
+    assert.ok(pattern.test("/_matrix/push/v1/notify"));
+    assert.ok(!pattern.test("/api/push"));
+    assert.ok(!pattern.test("/api/matrix/_matrix/client/v3/pushrules/"));
+  });
 });

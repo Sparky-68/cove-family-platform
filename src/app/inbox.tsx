@@ -22,12 +22,26 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { Devices } from "./devices";
+import { InstallHint } from "./install-hint";
 import { Invites } from "./invites-panel";
+import { NotificationOffer, Notifications } from "./notifications-panel";
+import { renewPush } from "./push";
 import { Recovery } from "./recovery-panel";
 import { recoveryKeySlot } from "./recovery";
 import { VerificationRequests } from "./verification-requests";
 import { sample, portraits } from "./sample";
-import { Chat, Message, login, send, time, create } from "./messenger";
+import {
+  Chat,
+  Message,
+  SessionEnded,
+  create,
+  forgetAccount,
+  login,
+  resume,
+  savedAccount,
+  send,
+  time,
+} from "./messenger";
 import { AuthenticityBadge } from "./authenticity";
 function Brand() {
   return (
@@ -107,7 +121,9 @@ export default function Inbox({ live }: { live: boolean }) {
     [image, zoom] = useState(""),
     [people, choose] = useState<string[]>([]),
     [large, enlarge] = useState(false),
-    [reaction, react] = useState("");
+    [reaction, react] = useState(""),
+    // The installed app reopens signed in; "waiting" hides the password form.
+    [reopening, reopen] = useState<"" | "waiting" | "failed">(live ? "waiting" : "");
   const scroll = useRef<HTMLDivElement>(null),
     file = useRef<HTMLInputElement>(null),
     input = useRef<HTMLInputElement>(null);
@@ -146,6 +162,66 @@ export default function Inbox({ live }: { live: boolean }) {
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [key, chat?.messages.length, mobile, large]);
+  async function tryResume() {
+    const account = savedAccount();
+    if (!account) return reopen("");
+    reopen("waiting");
+    try {
+      setSession(await resume(account, setChats, setStatus));
+      reopen("");
+    } catch (err) {
+      if (err instanceof SessionEnded) {
+        forgetAccount();
+        notify(err.message);
+        reopen("");
+      } else {
+        notify(
+          err instanceof Error && err.message.length < 60
+            ? err.message
+            : "Can't reach COVE right now.",
+        );
+        reopen("failed");
+      }
+    }
+  }
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (!live || resumed.current) return;
+    resumed.current = true;
+    void Promise.resolve().then(tryResume);
+    // Once, when the app opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!session) return;
+    renewPush(session.device).catch(() => {});
+    // Phones freeze apps in the background; catch up at once on return.
+    const back = () => {
+      if (document.visibilityState === "visible") session.client.retryImmediately();
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [session]);
+  // The number on the app icon.
+  const unread = chats.filter((c) => c.unread).length;
+  useEffect(() => {
+    if (!live || status !== "Connected" || !navigator.setAppBadge) return;
+    (unread ? navigator.setAppBadge(unread) : navigator.clearAppBadge()).catch(() => {});
+  }, [live, status, unread]);
+  // A message arriving in the chat you're looking at has been read. Without
+  // this the phone keeps notifying about it.
+  const lastId = chat?.messages.at(-1)?.id;
+  useEffect(() => {
+    if (!session || !mobile || !id) return;
+    const seen = () => {
+      const e = session.client.getRoom(id)?.getLiveTimeline().getEvents().at(-1);
+      if (document.visibilityState === "visible" && e && !e.status)
+        session.client.sendReadReceipt(e).catch(() => {});
+    };
+    seen();
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+  }, [session, mobile, id, lastId]);
   function enter(c: Chat) {
     select(c.id);
     open(true);
@@ -188,6 +264,7 @@ export default function Inbox({ live }: { live: boolean }) {
     }
   }
   async function logout() {
+    forgetAccount();
     // The decoded recovery key lives in memory only; clear it on sign-out.
     recoveryKeySlot.clear();
     // Stop the Matrix client before attempting server-side logout. Keep the
@@ -292,11 +369,26 @@ export default function Inbox({ live }: { live: boolean }) {
       wait(false);
     }
   }
+  if (live && !session && reopening)
+    return (
+      <main className="login">
+        <form>
+          <Brand />
+          <p>{reopening === "waiting" ? "Opening COVE…" : error}</p>
+          {reopening === "failed" && (
+            <button type="button" className="primary" onClick={tryResume}>
+              Try again
+            </button>
+          )}
+        </form>
+      </main>
+    );
   if (live && !session)
     return (
       <main className="login">
         <form onSubmit={signin}>
           <Brand />
+          <InstallHint />
           <h2>Family sign in</h2>
           <p>Use the account created by your family administrator.</p>
           <input
@@ -371,6 +463,7 @@ export default function Inbox({ live }: { live: boolean }) {
           </nav>
         </div>
         <div className="list">
+          {session && <NotificationOffer device={session.device} />}
           {visible.map((c) => {
             const last = c.messages.at(-1);
             return (
@@ -807,6 +900,7 @@ export default function Inbox({ live }: { live: boolean }) {
               )}
               {panel === "Settings" && (
                 <>
+                  {session && <Notifications device={session.device} />}
                   {session && <Invites device={session.device} />}
                   <button className="option" onClick={() => enlarge(!large)}>
                     Larger messages {large && <Check />}

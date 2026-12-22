@@ -840,3 +840,44 @@ footer form {
   border-radius: 10px;
   padding: 10px;
 }
+.install {
+  background: #ebf3ff;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  color: #35465f;
+  line-height: 1.7;
+}
+.install ol {
+  list-style: decimal;
+  padding-left: 20px;
+  margin-top: 6px;
+}
+.install svg {
+  display: inline;
+  vertical-align: -2px;
+  color: var(--blue);
+}
+/* Installed on a phone, the page runs under the status bar and home indicator. */
+.sideTop {
+  margin-top: env(safe-area-inset-top);
+}
+.conversation > header {
+  box-sizing: content-box;
+  padding-top: env(safe-area-inset-top);
+}
+.profile {
+  margin-bottom: env(safe-area-inset-bottom);
+}
+.offer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  background: #ebf3ff;
+  color: var(--blue);
+  border-radius: 14px;
+  padding: 13px 15px;
+  margin: 4px 0 8px;
+  font-weight: 600;
+  text-align: left;
+}

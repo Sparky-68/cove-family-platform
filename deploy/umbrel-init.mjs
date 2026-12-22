@@ -1,7 +1,7 @@
 // First-run setup for the Umbrel package. Safe to run on every start:
 // secrets are created once and reused; only rendered config is rewritten.
-import { randomBytes } from "node:crypto";
-import { chmodSync, chownSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
+import { chmodSync, chownSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, rmSync } from "node:fs";
 
 const { WEB_HOST, MATRIX_HOST, DATA_DIR = "/data", EDGE_TEMPLATE = "/app/deploy/edge.conf", BACKUP_SCRIPT = "/app/deploy/umbrel-backup.sh" } = process.env;
 const HOST = /^[a-z0-9][a-z0-9.-]+\.[a-z]+$/;
@@ -33,6 +33,14 @@ if (!existsSync(secretsFile)) {
   file(secretsFile, JSON.stringify({ pg: key(), synapse: key(), health: key(), registration: key(), macaroon: key(), form: key() }), 0, 0o600);
 }
 const s = JSON.parse(readFileSync(secretsFile, "utf8"));
+// Added in 0.5.0. Phones subscribe to this key, so it must stay the same.
+if (!s.vapid) {
+  const { x, y, d } = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ format: "jwk" });
+  const point = Buffer.concat([Buffer.from([4]), Buffer.from(x, "base64url"), Buffer.from(y, "base64url")]);
+  s.vapid = { publicKey: point.toString("base64url"), privateKey: d };
+  file(`${secretsFile}.new`, JSON.stringify(s), 0, 0o600);
+  renameSync(`${secretsFile}.new`, secretsFile);
+}
 
 // postgres:17-alpine runs as uid 70, synapse as 991, the web image as 1000.
 dir("postgres", 70, 0o700);
@@ -67,6 +75,8 @@ const web = dir("web", 1000, 0o500);
 file(`${web}/registration-secret`, s.registration, 1000, 0o400);
 file(`${web}/database-url`, `postgresql://health:${s.health}@cove-postgres:5432/cove`, 1000, 0o400);
 
+file(`${web}/vapid.json`, JSON.stringify({ subject: `https://${WEB_HOST}`, ...s.vapid }), 1000, 0o400);
+
 const synapse = dir("synapse", 991, 0o700);
 file(`${synapse}/homeserver.yaml`, `server_name: '${MATRIX_HOST}'
 public_baseurl: 'https://${MATRIX_HOST}/'
@@ -100,6 +110,9 @@ allow_public_rooms_without_auth: false
 allow_public_rooms_over_federation: false
 allow_guest_access: false
 url_preview_enabled: false
+# Lets Synapse reach COVE's own push gateway, whose Docker address varies. Only
+# the web server can register pushers; the edge blocks everyone else.
+ip_range_whitelist: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']
 encryption_enabled_by_default_for_room_type: all
 password_config:
   enabled: true

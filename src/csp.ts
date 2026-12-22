@@ -33,6 +33,9 @@ export function buildCspHeader(nonce: string, isDev: boolean): string {
     "form-action 'self'",
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
+    // The notification service worker (public/sw.js). Named explicitly because
+    // 'strict-dynamic' makes the script-src fallback ignore 'self'.
+    "worker-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     `script-src ${scriptSrc}`,
   ].join("; ");

@@ -48,7 +48,13 @@ On an offline recovery machine run `age-keygen -o identity.agekey`; store two pr
 
 Recover only to a clean isolated host with the same source, images and **empty** volume, no runtime directory and no active tunnel. Never run two copies with the same server identity. Verify archive provenance before extraction. Mount the age identity temporarily read-only, export `AGE_IDENTITY` as its path and run `bash deploy/restore.sh "$SNAPSHOT_DIR"` with the absolute completed snapshot directory. Use root for ownership preservation. Do not rerun setup. The script recreates the DB container and restores the archive into Synapse. Compare event counts and server signing identity, then bring up the remaining services with the same project name and verify using a trusted device before switching DNS/tunnel. Destroy temporary identity copies. Protect or revoke restored sessions; old snapshots may reintroduce previously revoked devices. Restoring server data does **not** recover client encryption keys. The local test verified dump/archive encryption and recovery, not this exact Docker orchestration.
 
-## Native iPhone and notifications — unbuilt integration
+## Phone app and notifications
+
+COVE installs from the browser: Share → Add to Home Screen on iPhone (iOS 16.4 or later), Install on Android. No Apple Developer account is needed. On iPhone the installed app has its own storage, separate from Safari, so people should install first and sign in there; signing in to both makes two Matrix devices. The installed app stays signed in for 30 days from its last opening. Browser tabs keep the 8-hour session.
+
+Notifications: the browser subscription is stored in that session's Synapse pusher (`src/push-protocol.ts`). Synapse calls `/_matrix/push/v1/notify` on the web container over the private network, which forwards an encrypted unread count, and nothing else, to Apple, Google or Mozilla. Synapse may call private addresses for this, so the edge blocks outside access to the gateway and to registering pushers. The web container needs outbound internet access. The push key lives in `secrets.json`; if it is lost, phones subscribe again the next time COVE is opened.
+
+## Native iPhone app — alternative, unbuilt
 
 COVE uses a customization script for a separate native Element X iOS source checkout, not a WKWebView and not a shipped IPA. No Apple credentials are included. Review upstream licensing, source-distribution obligations and branding before distributing. Do not use the public App Store build for the private push path.
 

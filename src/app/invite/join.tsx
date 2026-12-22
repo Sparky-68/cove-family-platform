@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
+import { InstallHint } from "../install-hint";
 import { normalizeUsername } from "../api/invites/protocol";
 
 export default function Join() {
@@ -43,6 +44,7 @@ export default function Join() {
         <form>
           <h2>You&apos;re in</h2>
           <p>{`Your username is ${done}.`}</p>
+          <InstallHint />
           <p>Next: sign in, open Settings, then Privacy &amp; devices, and create your recovery key.</p>
           <Link className="primary" href="/">Sign in</Link>
         </form>

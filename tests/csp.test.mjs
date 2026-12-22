@@ -32,6 +32,7 @@ describe("buildCspHeader", () => {
     assert.match(prod, /img-src 'self' data: blob:/);
     assert.match(prod, /media-src 'self' blob:/);
     assert.match(prod, /style-src 'self' 'unsafe-inline'/);
+    assert.match(prod, /worker-src 'self'(;|$)/);
   });
 
   test("default-src keeps pages same-origin (connect-src falls back to it)", () => {

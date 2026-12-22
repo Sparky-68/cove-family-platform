@@ -8,6 +8,7 @@ import {
 } from "./authenticity";
 import { normalizeUsername } from "./api/invites/protocol";
 import { applyDeviceKeySharingPolicy } from "./device-policy";
+import { isInstalled } from "./installed";
 import { makeSecretStorageCallbacks, recoveryKeySlot } from "./recovery";
 import { VerificationRequestQueue } from "./verification-request-queue";
 export type Message = {
@@ -33,17 +34,48 @@ export type Chat = {
 };
 export const time = (date = new Date()) =>
   date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-export async function login(
+/** The account the installed app should reopen into. A name, never a secret. */
+const RESUME = "cove.resume.v1";
+export const savedAccount = () => {
+  try {
+    return localStorage.getItem(RESUME);
+  } catch {
+    return null;
+  }
+};
+export const forgetAccount = () => localStorage.removeItem(RESUME);
+
+/** The saved session has ended, so the person has to type their password. */
+export class SessionEnded extends Error {}
+
+export function login(
   typedUser: string,
   password: string,
+  update: (chats: Chat[]) => void,
+  status: (label: string) => void,
+) {
+  return connect(normalizeUsername(typedUser), password, update, status);
+}
+
+/** Reopen the installed app with the session cookie it already holds. */
+export function resume(
+  account: string,
+  update: (chats: Chat[]) => void,
+  status: (label: string) => void,
+) {
+  return connect(account, null, update, status);
+}
+
+async function connect(
+  account: string,
+  password: string | null,
   update: (chats: Chat[]) => void,
   status: (label: string) => void,
 ) {
   const sdk = await import("matrix-js-sdk");
   // Acquire before issuing login: each Matrix login can create a new device,
   // so the lock must be account-scoped rather than based on the returned ID.
-  const user = normalizeUsername(typedUser);
-  const account = user;
+  const stay = isInstalled();
   const releaseDeviceLock = await acquireDeviceLock(
     `cove-matrix-crypto:${location.origin}:${account}`,
   );
@@ -56,12 +88,16 @@ export async function login(
   }
   let r: Response;
   try {
-    r = await fetch("/api/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user, password, deviceId }),
-    });
+    r = await (password === null
+      ? fetch("/api/session", { headers: { "X-Cove-Device": deviceId } })
+      : fetch("/api/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user: account, password, deviceId, stay }),
+        }));
     if (!r.ok) {
+      if (password === null && r.status === 401)
+        throw new SessionEnded("Please sign in again.");
       throw Error(
         r.status === 429
           ? "Too many attempts. Try again later."
@@ -85,6 +121,12 @@ export async function login(
     throw new Error("Unable to confirm this browser's Matrix device identity.");
   }
   const { user_id, device_id } = response as { user_id: string; device_id: string };
+  // A failed new sign-in is revoked. A failed reopen is not: signing out would
+  // delete this phone's Matrix device over what may be a passing problem.
+  const abandon = async () => {
+    if (password !== null)
+      await fetch("/api/session", { method: "DELETE", headers: { "X-Cove-Device": device_id } });
+  };
   // Hold the account lock for the complete crypto client lifetime.
   let c: MatrixClient;
   try {
@@ -106,7 +148,7 @@ export async function login(
     });
   } catch {
     releaseDeviceLock();
-    await fetch("/api/session", { method: "DELETE", headers: { "X-Cove-Device": device_id } });
+    await abandon();
     throw new Error("Unable to create the encrypted session.");
   }
   try {
@@ -233,6 +275,7 @@ export async function login(
       verificationQueue.push(request),
     );
     await c.startClient({ initialSyncLimit: 100 });
+    if (stay) localStorage.setItem(RESUME, account);
     return {
       client: c,
       user: user_id,
@@ -244,10 +287,7 @@ export async function login(
   } catch {
     c.stopClient();
     releaseDeviceLock();
-    await fetch("/api/session", {
-      method: "DELETE",
-      headers: { "X-Cove-Device": device_id },
-    });
+    await abandon();
     throw Error("Encrypted session unavailable.");
   }
 }
