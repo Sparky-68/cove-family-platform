@@ -9,6 +9,7 @@ import {
   server,
   readSession,
 } from "@/gateway";
+import { forgetDevice } from "@/phones";
 
 const DEVICE_ID_PATTERN = /^COVE_[A-F0-9]{32}$/;
 
@@ -137,6 +138,7 @@ export async function DELETE(req: NextRequest) {
   const token = readSession(req);
   if (!token) return error(401);
   let revoked = false;
+  await forgetDevice(req.headers.get("X-Cove-Device")!).catch(() => {});
   try {
     const r = await fetch(`${server}/_matrix/client/v3/logout`, {
       method: "POST",

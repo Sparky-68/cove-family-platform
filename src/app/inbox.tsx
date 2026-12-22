@@ -22,6 +22,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { Devices } from "./devices";
+import { Family } from "./family/family";
 import { InstallHint } from "./install-hint";
 import { Invites } from "./invites-panel";
 import { NotificationOffer, Notifications } from "./notifications-panel";
@@ -461,6 +462,13 @@ export default function Inbox({ live }: { live: boolean }) {
               </button>
             ))}
           </nav>
+          {session && (
+            <Family
+              device={session.device}
+              user={session.user}
+              people={chats.flatMap((c) => c.people)}
+            />
+          )}
         </div>
         <div className="list">
           {session && <NotificationOffer device={session.device} />}

@@ -56,6 +56,10 @@ Android can also use the APK at `/cove.apk`, a Trusted Web Activity in `android/
 
 Notifications: the browser subscription is stored in that session's Synapse pusher (`src/push-protocol.ts`). Synapse calls `/_matrix/push/v1/notify` on the web container over the private network, which forwards an encrypted unread count, and nothing else, to Apple, Google or Mozilla. Synapse may call private addresses for this, so the edge blocks outside access to the gateway and to registering pushers. The web container needs outbound internet access. The push key lives in `secrets.json`; if it is lost, phones subscribe again the next time COVE is opened.
 
+## Family calendar and games
+
+Both live in `src/app/family` with their rules in plain modules, and are stored in the `cove` database, so backups include them. Unlike chats they are **not** end-to-end encrypted: whoever runs the server can read them. Everyone in the family shares one calendar and can change any entry. The server checks every game move. To add a two-player game, extend `game-rules.ts`. "Your turn" notifications go from the web server straight to the phones in the `phones` table.
+
 ## Native iPhone app — alternative, unbuilt
 
 COVE uses a customization script for a separate native Element X iOS source checkout, not a WKWebView and not a shipped IPA. No Apple credentials are included. Review upstream licensing, source-distribution obligations and branding before distributing. Do not use the public App Store build for the private push path.

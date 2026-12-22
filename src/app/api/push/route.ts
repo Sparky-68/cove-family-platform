@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { allowed, error, readSession, server } from "@/gateway";
 import { PUSH_APP_ID, parseSubscription, pusherBody, pushkeyFor } from "@/push-protocol";
 import { vapid } from "@/vapid";
+import { member } from "@/member";
+import { forgetPhone, rememberPhone } from "@/phones";
 
 const noStore = { headers: { "Cache-Control": "no-store" } };
 
@@ -40,7 +42,14 @@ async function change(req: NextRequest, on: boolean) {
         ? pusherBody(subscription, gateway)
         : { app_id: PUSH_APP_ID, pushkey: pushkeyFor(subscription.endpoint), kind: null },
     );
-    return r.ok ? NextResponse.json({ on }, noStore) : error(r.status === 401 ? 401 : 502);
+    if (!r.ok) return error(r.status === 401 ? 401 : 502);
+    const key = pushkeyFor(subscription.endpoint);
+    if (on) {
+      const who = await member(req);
+      if (who instanceof Response) return who;
+      await rememberPhone(key, who.name, req.headers.get("X-Cove-Device")!, subscription);
+    } else await forgetPhone(key);
+    return NextResponse.json({ on }, noStore);
   } catch {
     return error(503);
   }

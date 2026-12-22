@@ -56,7 +56,33 @@ file(`${pg}/invites.sql`, `CREATE TABLE IF NOT EXISTS invites (
   used_at timestamptz,
   used_by text
 );
-GRANT SELECT, INSERT, UPDATE, DELETE ON invites TO health;
+CREATE TABLE IF NOT EXISTS calendar_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  day date NOT NULL,
+  at time,
+  repeats text NOT NULL DEFAULT 'never',
+  notes text NOT NULL DEFAULT '',
+  created_by text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS games (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  kind text NOT NULL,
+  first text NOT NULL,
+  second text NOT NULL,
+  moves int[] NOT NULL DEFAULT '{}',
+  over boolean NOT NULL DEFAULT false,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+-- Lets COVE itself notify a phone ("your turn"). Chat alerts go via Synapse.
+CREATE TABLE IF NOT EXISTS phones (
+  pushkey text PRIMARY KEY,
+  username text NOT NULL,
+  device text NOT NULL,
+  subscription jsonb NOT NULL,
+  seen_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT, INSERT, UPDATE, DELETE ON invites, calendar_events, games, phones TO health;
 `, 70, 0o400);
 // The backup container uses the stock postgres image, so hand it the script.
 file(`${dir("backup", 0, 0o700)}/umbrel-backup.sh`, readFileSync(BACKUP_SCRIPT, "utf8"), 0, 0o500);

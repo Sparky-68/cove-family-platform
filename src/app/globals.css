@@ -885,3 +885,131 @@ footer form {
   display: block;
   text-align: center;
 }
+.family {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+.family button {
+  background: #ebf3ff;
+  color: var(--blue);
+  border-radius: 12px;
+  padding: 11px;
+  font-weight: 600;
+}
+.family b {
+  background: var(--blue);
+  color: white;
+  border-radius: 20px;
+  font-size: 11px;
+  padding: 1px 7px;
+}
+.month {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.month button {
+  padding: 8px;
+}
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  text-align: center;
+}
+.days button {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.days .today {
+  color: var(--blue);
+  font-weight: 750;
+}
+.days .picked {
+  background: var(--blue);
+  color: white;
+}
+.days i {
+  position: absolute;
+  bottom: 13%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.when {
+  flex: none;
+  width: 56px;
+  color: var(--blue);
+  text-align: left;
+  font-size: 13px;
+}
+.what {
+  min-width: 0;
+  text-align: left;
+}
+.event label {
+  display: block;
+  color: var(--gray);
+  font-size: 13px;
+  margin-top: 8px;
+}
+.event select {
+  width: 100%;
+  background: #f4f7fb;
+  color: var(--ink);
+  padding: 14px;
+  border-radius: 12px;
+  margin: 7px 0;
+  font-size: 16px;
+}
+.event label input {
+  min-height: 50px;
+  color: var(--ink);
+}
+.board {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 16px;
+  background: #1d5fc4;
+}
+.board button {
+  aspect-ratio: 1;
+  background: #f3f8fd;
+  border-radius: 50%;
+  opacity: 1;
+}
+.board .p0 {
+  background: #e5484d;
+}
+.board .p1 {
+  background: #ffc53d;
+}
+.board.noughts {
+  background: #dbe7f5;
+}
+.board.noughts button {
+  border-radius: 12px;
+  background: white;
+  color: #e5484d;
+  font: 800 44px "Manrope Variable";
+}
+.board.noughts .p1 {
+  color: var(--blue);
+}
+.board .won {
+  box-shadow: 0 0 0 4px #30c985;
+}
+.game [role="status"] {
+  text-align: center;
+  font-weight: 650;
+  color: var(--ink);
+}
+.option.goBack > svg {
+  margin-left: 0;
+}
