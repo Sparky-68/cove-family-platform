@@ -828,3 +828,15 @@ footer form {
   letter-spacing: 0.08em;
   text-align: center;
 }
+.invite-button {
+  width: 100%;
+  border-radius: 12px;
+  padding: 12px;
+  margin-top: 8px;
+}
+.invite-link {
+  width: 100%;
+  border: 2px solid var(--blue);
+  border-radius: 10px;
+  padding: 10px;
+}

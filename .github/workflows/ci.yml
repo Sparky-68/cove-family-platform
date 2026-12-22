@@ -21,6 +21,7 @@ jobs:
       - run: npm run test:rate-limit
       - run: npm run test:device-policy
       - run: npm run test:request-queue
+      - run: npm run test:invites
       - run: npm run test:csp
       - run: npm run test:edge
       - run: npm run test:authenticity

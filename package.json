@@ -18,6 +18,7 @@
     "test:authenticity": "node --experimental-strip-types --test tests/authenticity.test.mjs",
     "test:recovery": "node --test tests/recovery.test.mjs",
     "test:device-revocation": "node --experimental-strip-types --test tests/device-revocation.test.mjs",
+    "test:invites": "node --experimental-strip-types --test tests/invites.test.mjs",
     "audit:deps": "npm audit --audit-level=high"
   },
   "dependencies": {

@@ -22,6 +22,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { Devices } from "./devices";
+import { Invites } from "./invites-panel";
 import { Recovery } from "./recovery-panel";
 import { recoveryKeySlot } from "./recovery";
 import { VerificationRequests } from "./verification-requests";
@@ -784,6 +785,7 @@ export default function Inbox({ live }: { live: boolean }) {
               )}
               {panel === "Settings" && (
                 <>
+                  {session && <Invites device={session.device} />}
                   <button className="option" onClick={() => enlarge(!large)}>
                     Larger messages {large && <Check />}
                   </button>

@@ -1,0 +1,21 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { isValidPassword, isValidToken, isValidUsername } from "../src/app/api/invites/protocol.ts";
+import { generateToken, hashToken, registrationMac } from "../src/app/api/invites/tokens.ts";
+
+test("tokens are valid, unique and stored only as a digest", () => {
+  const a = generateToken();
+  assert.ok(isValidToken(a));
+  assert.notEqual(a, generateToken());
+  assert.match(hashToken(a), /^[0-9a-f]{64}$/);
+});
+test("username and password rules", () => {
+  assert.ok(isValidUsername("nan.smith"));
+  for (const bad of ["_x", "1234", "Bob", "a b", ""]) assert.ok(!isValidUsername(bad), bad);
+  assert.ok(!isValidPassword("x".repeat(15)));
+});
+test("registration MAC matches Synapse's construction", () => {
+  const expected = createHmac("sha1", "s").update("n\0u\0p\0notadmin").digest("hex");
+  assert.equal(registrationMac("s", "n", "u", "p"), expected);
+});

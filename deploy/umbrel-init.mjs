@@ -38,6 +38,18 @@ const s = JSON.parse(readFileSync(secretsFile, "utf8"));
 dir("postgres", 70, 0o700);
 const pg = dir("pg", 70, 0o500);
 file(`${pg}/password`, s.pg, 70, 0o400);
+// Applied on every start (idempotent), so existing installs get it too.
+file(`${pg}/invites.sql`, `CREATE TABLE IF NOT EXISTS invites (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  token_hash text NOT NULL UNIQUE,
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  used_at timestamptz,
+  used_by text
+);
+GRANT SELECT, INSERT, UPDATE, DELETE ON invites TO health;
+`, 70, 0o400);
 const pgInit = dir("pg-init", 70, 0o500);
 file(`${pgInit}/01-cove.sql`, `CREATE ROLE homeserver LOGIN PASSWORD '${s.synapse}';
 CREATE DATABASE synapse OWNER homeserver ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0;
@@ -50,6 +62,7 @@ GRANT CONNECT ON DATABASE cove TO health;
 `, 70, 0o400);
 
 const web = dir("web", 1000, 0o500);
+file(`${web}/registration-secret`, s.registration, 1000, 0o400);
 file(`${web}/database-url`, `postgresql://health:${s.health}@cove-postgres:5432/cove`, 1000, 0o400);
 
 const synapse = dir("synapse", 991, 0o700);

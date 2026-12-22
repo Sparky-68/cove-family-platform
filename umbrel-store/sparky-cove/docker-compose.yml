@@ -7,7 +7,7 @@ services:
       APP_PORT: 8082
 
   init:
-    image: ghcr.io/sparky-68/cove-web:0.1.0
+    image: ghcr.io/sparky-68/cove-web:0.2.0
     user: "0:0"
     command: ["node", "deploy/umbrel-init.mjs"]
     environment:
@@ -48,6 +48,17 @@ services:
     depends_on:
       init: {condition: service_completed_successfully}
 
+  migrate:
+    image: postgres:17-alpine
+    user: "70:70"
+    entrypoint: ["sh", "-c", "PGPASSWORD=\"$$(cat /secrets/password)\" exec psql -v ON_ERROR_STOP=1 -h cove-postgres -U postgres -d cove -f /secrets/invites.sql"]
+    volumes:
+      - ${APP_DATA_DIR}/data/pg:/secrets:ro
+    networks:
+      private: {}
+    depends_on:
+      postgres: {condition: service_healthy}
+
   synapse:
     image: matrixdotorg/synapse:v1.167.1
     restart: on-failure
@@ -61,18 +72,21 @@ services:
       postgres: {condition: service_healthy}
 
   web:
-    image: ghcr.io/sparky-68/cove-web:0.1.0
+    image: ghcr.io/sparky-68/cove-web:0.2.0
     restart: on-failure
     command: ["sh", "-c", "DATABASE_URL=\"$$(cat /config/database-url)\" exec node server.js"]
     environment:
       COVE_ORIGIN: https://cove.familychat.uk
       SYNAPSE_URL: http://cove-synapse:8008
+      REGISTRATION_SECRET_FILE: /config/registration-secret
+      # Usernames allowed to create invite links, comma separated.
+      COVE_ADMINS: testone
     volumes:
       - ${APP_DATA_DIR}/data/web:/config:ro
     networks:
       private: {aliases: [cove-web]}
     depends_on:
-      postgres: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
 
   edge:
     image: nginx:1.29-alpine
