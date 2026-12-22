@@ -1,6 +1,6 @@
 import type { MatrixClient, MatrixEvent } from "matrix-js-sdk";
 import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api/CryptoEvent.js";
-import { DecryptionFailureCode } from "matrix-js-sdk/lib/crypto-api/index.js";
+import { DecryptionFailureCode, OnlySignedDevicesIsolationMode } from "matrix-js-sdk/lib/crypto-api/index.js";
 import type { VerificationRequest } from "matrix-js-sdk/lib/crypto-api/verification.js";
 import {
   authenticityFromEncryptionInfo,
@@ -167,7 +167,7 @@ async function connect(
     // Fail closed: do not share room keys with unverified devices by default.
     // Applied before startClient() so no outbound room-key event can ever
     // observe the SDK default (sharing enabled). See src/app/device-policy.ts.
-    if (!applyDeviceKeySharingPolicy(c.getCrypto()!)) {
+    if (!applyDeviceKeySharingPolicy(c.getCrypto()!, new OnlySignedDevicesIsolationMode())) {
       throw new Error("Unable to apply device key-sharing policy");
     }
     const keys = await c.getCrypto()!.getOwnDeviceKeys();
@@ -191,11 +191,11 @@ async function connect(
           const date = new Date(e.getTs());
           const text =
             e.isDecryptionFailure() || e.getType() === "m.room.encrypted"
-              ? // The sender's app holds keys back until the two are verified, and
-                // never sends them later, so say that it can't be fixed here.
+              ? // The sender's app holds keys back from a device that isn't set up,
+                // and never sends them later, so say it can't be fixed here.
                 e.decryptionFailureReason ===
                 DecryptionFailureCode.MEGOLM_KEY_WITHHELD_FOR_UNVERIFIED_DEVICE
-                ? "Sent before you two were verified, so it can't be opened here"
+                ? "Sent before this device was set up, so it can't be opened here"
                 : "Unable to decrypt on this device"
               : e.getType() === "m.room.message" &&
                   e.getContent().msgtype === "m.text"

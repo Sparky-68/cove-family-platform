@@ -840,6 +840,21 @@ footer form {
   border-radius: 10px;
   padding: 10px;
 }
+.first-run {
+  z-index: 6;
+}
+.first-run .primary {
+  width: 100%;
+  margin-top: 10px;
+}
+.spare-key {
+  font-family: monospace;
+  font-size: 18px;
+  background: #f2f7ff;
+  border: 1px solid #b9d4ff;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
 .install {
   background: #ebf3ff;
   border-radius: 14px;

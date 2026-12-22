@@ -26,6 +26,7 @@ import { InstallHint } from "./install-hint";
 import { Invites } from "./invites-panel";
 import { NotificationOffer, Notifications } from "./notifications-panel";
 import { renewPush } from "./push";
+import { FirstRun } from "./first-run";
 import { Recovery } from "./recovery-panel";
 import { recoveryKeySlot } from "./recovery";
 import { VerificationRequests } from "./verification-requests";
@@ -104,7 +105,16 @@ const emojis = [
   "🏖️",
   "✨",
 ];
-export default function Inbox({ live }: { live: boolean }) {
+export default function Inbox({
+  live,
+  joined,
+}: {
+  live: boolean;
+  /** Someone who has just joined, signed in without typing it all again. */
+  joined?: { user: string; password: string };
+}) {
+  // In memory only, for finishing set-up. Dropped as soon as that's done.
+  const [typedPassword, setTypedPassword] = useState("");
   const [session, setSession] = useState<Awaited<ReturnType<typeof login>>>(),
     [status, setStatus] = useState("Connecting"),
     [chats, setChats] = useState<Chat[]>(live ? [] : sample),
@@ -162,7 +172,27 @@ export default function Inbox({ live }: { live: boolean }) {
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [key, chat?.messages.length, mobile, large]);
+  async function enterAs(user: string, password: string) {
+    wait(true);
+    notify("");
+    try {
+      setSession(await login(user, password, setChats, setStatus));
+      setTypedPassword(password);
+    } catch (err) {
+      notify(
+        err instanceof Error && err.message.length < 60
+          ? err.message
+          : "Encrypted session unavailable.",
+      );
+    } finally {
+      wait(false);
+    }
+  }
   async function tryResume() {
+    if (joined) {
+      reopen("");
+      return enterAs(joined.user, joined.password);
+    }
     const account = savedAccount();
     if (!account) return reopen("");
     reopen("waiting");
@@ -242,26 +272,7 @@ export default function Inbox({ live }: { live: boolean }) {
     e.preventDefault();
     if (busy) return;
     const data = new FormData(e.currentTarget);
-    wait(true);
-    notify("");
-    try {
-      setSession(
-        await login(
-          String(data.get("user")),
-          String(data.get("password")),
-          setChats,
-          setStatus,
-        ),
-      );
-    } catch (err) {
-      notify(
-        err instanceof Error && err.message.length < 60
-          ? err.message
-          : "Encrypted session unavailable.",
-      );
-    } finally {
-      wait(false);
-    }
+    await enterAs(String(data.get("user")), String(data.get("password")));
   }
   async function logout() {
     forgetAccount();
@@ -390,7 +401,7 @@ export default function Inbox({ live }: { live: boolean }) {
           <Brand />
           <InstallHint />
           <h2>Family sign in</h2>
-          <p>Use the account created by your family administrator.</p>
+          <p>Use the username and password you picked when you joined.</p>
           <input
             name="user"
             autoComplete="username"
@@ -407,11 +418,6 @@ export default function Inbox({ live }: { live: boolean }) {
             autoComplete="current-password"
             placeholder="Password"
           />
-          <p>
-            This browser uses a persistent Matrix device ID. Keep this browser&apos;s site
-            storage intact. If storage is cleared or the device is revoked, stop
-            and use the recovery process; do not register a replacement device.
-          </p>
           <button className="primary" disabled={busy}>
             {busy ? "Connecting…" : "Sign in"}
           </button>
@@ -650,7 +656,8 @@ export default function Inbox({ live }: { live: boolean }) {
                                 {m.from}
                               </strong>
                             )}
-                            {!mine && m.trust && (
+                            {/* The emoji check is optional, so not having done it isn't a warning. */}
+                            {!mine && m.trust && m.trust !== "unverified" && (
                               <AuthenticityBadge state={m.trust} />
                             )}
                             {m.pic && (
@@ -883,7 +890,7 @@ export default function Inbox({ live }: { live: boolean }) {
                   <ShieldCheck color="#2576ed" size={38} />
                   <p>
                     {live
-                      ? "Matrix end-to-end encryption is enabled for joined conversations. Check member devices in Conversation info and use SAS verification when cross-signing is available. A recovery key stored offline restores this account's keys on a new device."
+                      ? "Matrix end-to-end encryption is enabled for joined conversations. Only you and the people in a chat can read it. To be certain nobody is pretending to be someone else, open Conversation info and do the emoji check with them."
                       : "This local preview uses fictional conversations. Nothing you type is delivered or saved. Connect a self-hosted server to use encrypted messaging."}
                   </p>
                   {session && (
@@ -967,6 +974,9 @@ export default function Inbox({ live }: { live: boolean }) {
             </div>
           )}
         </div>
+      )}
+      {session && status === "Connected" && (
+        <FirstRun client={session.client} user={session.user} password={typedPassword} />
       )}
       {session && (
         <VerificationRequests

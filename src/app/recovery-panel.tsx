@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Copy, KeyRound, ShieldCheck, X } from "lucide-react";
 import type { MatrixClient } from "matrix-js-sdk";
 import { passwordAuth } from "./device-revocation";
+import { readStatus, type Status } from "./recovery-status";
 import {
   RecoveryError,
   recoveryKeyMatches,
@@ -12,47 +13,10 @@ import {
   type RecoveryCrypto,
 } from "./recovery";
 
-type Status = {
-  ssss: boolean;
-  crossSigning: boolean;
-  privateInSsss: boolean;
-  privateOnDevice: boolean;
-  backupTrusted: boolean | null;
-};
-
 function messageOf(error: unknown): string {
   return error instanceof RecoveryError
     ? error.message
     : "Something went wrong. Nothing was reset — you can try again.";
-}
-
-async function readStatus(client: MatrixClient): Promise<Status | null> {
-  const api = client.getCrypto();
-  if (!api) return null;
-  try {
-    const ssss = await api.isSecretStorageReady();
-    const crossSigning = await api.isCrossSigningReady();
-    const cross = await api.getCrossSigningStatus();
-    const cached = cross.privateKeysCachedLocally;
-    const privateOnDevice =
-      cached.masterKey && cached.selfSigningKey && cached.userSigningKey;
-    let backupTrusted: boolean | null = null;
-    try {
-      const check = await api.checkKeyBackupAndEnable();
-      backupTrusted = check?.backupInfo ? check.trustInfo?.trusted === true : null;
-    } catch {
-      backupTrusted = null;
-    }
-    return {
-      ssss,
-      crossSigning,
-      privateInSsss: cross.privateKeysInSecretStorage,
-      privateOnDevice,
-      backupTrusted,
-    };
-  } catch {
-    return null;
-  }
 }
 
 export function Recovery({ client, user }: { client: MatrixClient; user: string }) {
