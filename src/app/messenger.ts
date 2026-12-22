@@ -108,7 +108,15 @@ export async function login(
     // In browsers, matrix-js-sdk defaults to its persistent IndexedDB Rust crypto store.
     // Do not disable it: doing so makes this device crypto state ephemeral.
     // Keep exactly one MatrixClient active for this IndexedDB at a time (SDK requirement).
-    await c.initRustCrypto();
+    // The first account on a browser keeps the SDK's default store (existing
+    // keys live there). Any other account gets its own store, because the SDK
+    // refuses to open one that belongs to somebody else.
+    try {
+      await c.initRustCrypto();
+    } catch (error) {
+      if (!String(error).includes("doesn't match")) throw error;
+      await c.initRustCrypto({ cryptoDatabasePrefix: `cove-crypto-${user_id}` });
+    }
     // Fail closed: do not share room keys with unverified devices by default.
     // Applied before startClient() so no outbound room-key event can ever
     // observe the SDK default (sharing enabled). See src/app/device-policy.ts.

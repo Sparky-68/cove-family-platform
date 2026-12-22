@@ -7,7 +7,7 @@ services:
       APP_PORT: 8082
 
   init:
-    image: ghcr.io/sparky-68/cove-web:0.2.0
+    image: ghcr.io/sparky-68/cove-web:0.3.0
     user: "0:0"
     command: ["node", "deploy/umbrel-init.mjs"]
     environment:
@@ -72,7 +72,7 @@ services:
       postgres: {condition: service_healthy}
 
   web:
-    image: ghcr.io/sparky-68/cove-web:0.2.0
+    image: ghcr.io/sparky-68/cove-web:0.3.0
     restart: on-failure
     command: ["sh", "-c", "DATABASE_URL=\"$$(cat /config/database-url)\" exec node server.js"]
     environment:

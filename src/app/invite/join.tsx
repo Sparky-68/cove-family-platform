@@ -41,7 +41,7 @@ export default function Join() {
       <main className="login">
         <form>
           <h2>You&apos;re in</h2>
-          <p>Your username is <strong>{done}</strong>.</p>
+          <p>{`Your username is ${done}.`}</p>
           <p>Next: sign in, open Settings, then Privacy &amp; devices, and create your recovery key.</p>
           <Link className="primary" href="/">Sign in</Link>
         </form>
