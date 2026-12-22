@@ -52,6 +52,8 @@ Recover only to a clean isolated host with the same source, images and **empty**
 
 COVE installs from the browser: Share → Add to Home Screen on iPhone (iOS 16.4 or later), Install on Android. No Apple Developer account is needed. On iPhone the installed app has its own storage, separate from Safari, so people should install first and sign in there; signing in to both makes two Matrix devices. The installed app stays signed in for 30 days from its last opening. Browser tabs keep the 8-hour session.
 
+Android can also use the APK at `/cove.apk`, a Trusted Web Activity in `android/`: the same web app, opened full screen by the phone's Chrome, so COVE updates never need a new APK. The `android` workflow builds it unsigned onto the `android-build` branch; sign it with `apksigner` and the family's key, which is kept outside this repository, and commit it as `public/cove.apk`. The key's fingerprint is in `public/.well-known/assetlinks.json`. Losing the key means everyone has to uninstall and reinstall.
+
 Notifications: the browser subscription is stored in that session's Synapse pusher (`src/push-protocol.ts`). Synapse calls `/_matrix/push/v1/notify` on the web container over the private network, which forwards an encrypted unread count, and nothing else, to Apple, Google or Mozilla. Synapse may call private addresses for this, so the edge blocks outside access to the gateway and to registering pushers. The web container needs outbound internet access. The push key lives in `secrets.json`; if it is lost, phones subscribe again the next time COVE is opened.
 
 ## Native iPhone app — alternative, unbuilt

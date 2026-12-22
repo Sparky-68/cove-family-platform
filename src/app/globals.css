@@ -881,3 +881,7 @@ footer form {
   font-weight: 600;
   text-align: left;
 }
+.install a.primary {
+  display: block;
+  text-align: center;
+}

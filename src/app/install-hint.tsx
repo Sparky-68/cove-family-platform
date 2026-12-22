@@ -42,13 +42,18 @@ export function InstallHint() {
         </ol>
       </div>
     );
-  if (phone === "android" && install)
+  if (phone === "android")
     return (
       <div className="install">
         <strong>Get the COVE app first</strong>
-        <button type="button" className="primary" onClick={() => void install.prompt()}>
-          Install COVE
-        </button>
+        {install && (
+          <button type="button" className="primary" onClick={() => void install.prompt()}>
+            Install COVE
+          </button>
+        )}
+        <a className="primary" href="/cove.apk" download>
+          Download the Android app (APK)
+        </a>
       </div>
     );
   return null;
