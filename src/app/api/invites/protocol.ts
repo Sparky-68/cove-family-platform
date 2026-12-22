@@ -35,6 +35,15 @@ export function isValidUsername(value: unknown): value is string {
   );
 }
 
+/**
+ * Phones like to capitalise the first letter and add a trailing space, but
+ * usernames are always lower case. Join and sign-in both use this, so the name
+ * someone typed when joining also works when they sign in.
+ */
+export function normalizeUsername(value: string): string {
+  return value.trim().toLowerCase();
+}
+
 /** Matches Synapse's password policy in this deployment (16..512 characters). */
 export function isValidPassword(value: unknown): value is string {
   return typeof value === "string" && value.length >= 16 && value.length <= 512;

@@ -295,6 +295,9 @@ export default function Inbox({ live }: { live: boolean }) {
           <input
             name="user"
             autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             required
             placeholder="Username"
           />

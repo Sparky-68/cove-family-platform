@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
+import { normalizeUsername } from "../api/invites/protocol";
 
 export default function Join() {
   const [busy, setBusy] = useState(false);
@@ -10,7 +11,7 @@ export default function Join() {
   async function join(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    const username = String(data.get("user")).trim().toLowerCase();
+    const username = normalizeUsername(String(data.get("user")));
     const password = String(data.get("password"));
     if (password !== data.get("again")) return setError("The passwords do not match.");
     setBusy(true);
@@ -52,7 +53,7 @@ export default function Join() {
       <form onSubmit={join}>
         <h2>Join the family chat</h2>
         <input name="name" required maxLength={80} placeholder="Your name" autoComplete="name" />
-        <input name="user" required maxLength={64} placeholder="Choose a username" autoComplete="username" autoCapitalize="none" />
+        <input name="user" required maxLength={64} placeholder="Choose a username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
         <input name="password" type="password" required minLength={16} placeholder="Password (16 or more)" autoComplete="new-password" />
         <input name="again" type="password" required minLength={16} placeholder="Password again" autoComplete="new-password" />
         <button className="primary" disabled={busy}>

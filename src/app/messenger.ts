@@ -5,6 +5,7 @@ import {
   authenticityFromEncryptionInfo,
   type AuthenticityState,
 } from "./authenticity";
+import { normalizeUsername } from "./api/invites/protocol";
 import { applyDeviceKeySharingPolicy } from "./device-policy";
 import { makeSecretStorageCallbacks, recoveryKeySlot } from "./recovery";
 import { VerificationRequestQueue } from "./verification-request-queue";
@@ -32,7 +33,7 @@ export type Chat = {
 export const time = (date = new Date()) =>
   date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 export async function login(
-  user: string,
+  typedUser: string,
   password: string,
   update: (chats: Chat[]) => void,
   status: (label: string) => void,
@@ -40,7 +41,8 @@ export async function login(
   const sdk = await import("matrix-js-sdk");
   // Acquire before issuing login: each Matrix login can create a new device,
   // so the lock must be account-scoped rather than based on the returned ID.
-  const account = user.toLowerCase();
+  const user = normalizeUsername(typedUser);
+  const account = user;
   const releaseDeviceLock = await acquireDeviceLock(
     `cove-matrix-crypto:${location.origin}:${account}`,
   );
@@ -62,7 +64,9 @@ export async function login(
       throw Error(
         r.status === 429
           ? "Too many attempts. Try again later."
-          : "Sign-in failed. Check your account and server.",
+          : r.status < 500
+            ? "Wrong username or password."
+            : "The chat server isn't answering. Try again soon.",
       );
     }
   } catch (error) {
