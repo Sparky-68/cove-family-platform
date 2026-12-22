@@ -22,6 +22,7 @@ jobs:
       - run: npm run test:device-policy
       - run: npm run test:request-queue
       - run: npm run test:invites
+      - run: npm run test:device-repair
       - run: npm run test:push
       - run: npm run test:family
       - run: npm run test:csp

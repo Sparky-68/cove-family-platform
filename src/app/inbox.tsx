@@ -21,7 +21,8 @@ import {
   Heart,
   MessageCircle,
 } from "lucide-react";
-import { Devices } from "./devices";
+import { EmojiCheck } from "./devices";
+import { MyDevices } from "./my-devices";
 import { Family } from "./family/family";
 import { InstallHint } from "./install-hint";
 import { Invites } from "./invites-panel";
@@ -874,14 +875,19 @@ export default function Inbox({
               {panel === "Conversation info" && chat && (
                 <>
                   <h3>{chat.name}</h3>
-                  {session && (
-                    <Devices
-                      client={session.client}
-                      people={chat.people}
-                      roomId={key}
-                      group={chat.group}
-                    />
-                  )}
+                  {session &&
+                    !chat.group &&
+                    chat.people
+                      .filter((p) => p !== session.user)
+                      .map((p) => (
+                        <EmojiCheck
+                          key={p}
+                          client={session.client}
+                          person={p}
+                          name={session.client.getUser(p)?.displayName || p}
+                          roomId={key}
+                        />
+                      ))}
                   {chat.people.map((n) => (
                     <div key={n} className="person">
                       <Avatar name={n} />
@@ -902,15 +908,9 @@ export default function Inbox({
                       : "This local preview uses fictional conversations. Nothing you type is delivered or saved. Connect a self-hosted server to use encrypted messaging."}
                   </p>
                   {session && (
-                    <p>
-                      Device {session.device} · Ed25519
-                      <br />
-                      {session.key}
-                    </p>
-                  )}
-                  {session && (
                     <Recovery client={session.client} user={session.user} />
                   )}
+                  {session && <MyDevices client={session.client} />}
                 </>
               )}
               {panel === "Settings" && (

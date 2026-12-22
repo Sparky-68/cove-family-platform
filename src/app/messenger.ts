@@ -7,8 +7,9 @@ import {
   type AuthenticityState,
 } from "./authenticity";
 import { normalizeUsername } from "./api/invites/protocol";
+import { restoreDeviceKeys } from "./device-repair";
 import { applyDeviceKeySharingPolicy } from "./device-policy";
-import { isInstalled } from "./installed";
+import { deviceName, isInstalled } from "./installed";
 import { makeSecretStorageCallbacks, recoveryKeySlot } from "./recovery";
 import { VerificationRequestQueue } from "./verification-request-queue";
 export type Message = {
@@ -171,6 +172,8 @@ async function connect(
       throw new Error("Unable to apply device key-sharing policy");
     }
     const keys = await c.getCrypto()!.getOwnDeviceKeys();
+    // Not fatal: older messages still open, and the next start tries again.
+    await restoreDeviceKeys(c).catch((e) => console.error("Device keys not restored", e));
     let refreshSeq = 0;
     function refresh() {
       const chats: Chat[] = [];
@@ -276,6 +279,8 @@ async function connect(
     );
     await c.startClient({ initialSyncLimit: 100 });
     if (stay) localStorage.setItem(RESUME, account);
+    // A name people will recognise under "Where you're signed in".
+    void c.setDeviceDetails(device_id, { display_name: deviceName() }).catch(() => {});
     return {
       client: c,
       user: user_id,

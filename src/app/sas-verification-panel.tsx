@@ -140,20 +140,18 @@ export function SasVerificationPanel({
   if (!started)
     return (
       <>
-        <h2>SAS verification request</h2>
+        <h2>Do the emoji check?</h2>
         <p>
-          {request.otherUserId}
-          {request.otherDeviceId ? ` · ${request.otherDeviceId}` : ""}
+          <b>{request.otherUserId.replace(/^@/, "").split(":")[0]}</b> wants to compare emojis with you.
         </p>
         <p>
-          Accept only if you recognise this request. You will compare the SAS on
-          both devices before anything is marked verified.
+          Only say yes if you&apos;re with them or on a call with them now.
         </p>
         <button type="button" className="primary" onClick={accept} disabled={busy}>
-          Accept &amp; use SAS
+          Yes, compare emojis
         </button>
         <button type="button" className="option" onClick={decline}>
-          Decline
+          Not now
         </button>
       </>
     );
@@ -161,7 +159,7 @@ export function SasVerificationPanel({
   if (error)
     return (
       <>
-        <h2>SAS verification not completed</h2>
+        <h2>The check didn&apos;t finish</h2>
         <p role="alert">{error}</p>
         <button type="button" className="primary" onClick={cancel}>
           Close
@@ -172,22 +170,22 @@ export function SasVerificationPanel({
   if (!sas)
     return (
       <>
-        <h2>Starting SAS verification</h2>
+        <h2>Waiting for them</h2>
         <p aria-live="polite">
-          {busy ? "Accepting the request…" : "Waiting for the other device…"}
+          Ask them to open COVE and say yes to the emoji check. Keep this screen open.
         </p>
         <button type="button" className="option" onClick={cancel}>
-          Cancel verification
+          Cancel
         </button>
       </>
     );
 
   return (
     <>
-      <h2>Compare the SAS</h2>
+      <h2>Do these match?</h2>
       <p>
-        Compare these values on both devices. Select &quot;They match&quot; only
-        after you have compared them in person or through another trusted channel.
+        Read them out to each other. Tap &quot;They match&quot; only if both phones show the same
+        emojis in the same order.
       </p>
       {sas.sas.emoji && (
         <div className="sas-emoji" aria-label="SAS emoji">
@@ -204,7 +202,7 @@ export function SasVerificationPanel({
         </p>
       )}
       <p aria-live="polite">
-        {busy ? "Confirming… waiting for both devices to finish." : ""}
+        {busy ? "Waiting for them to tap They match too…" : ""}
       </p>
       <button type="button" className="primary" onClick={confirm} disabled={busy}>
         They match
@@ -213,7 +211,7 @@ export function SasVerificationPanel({
         They do not match
       </button>
       <button type="button" className="option" onClick={cancel}>
-        Cancel verification
+        Cancel
       </button>
     </>
   );

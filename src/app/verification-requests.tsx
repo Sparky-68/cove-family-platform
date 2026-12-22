@@ -7,6 +7,7 @@ import {
   VerificationPhase,
   type VerificationRequest,
 } from "matrix-js-sdk/lib/crypto-api/verification.js";
+import { personConfirmed } from "./person-status";
 import { SasVerificationPanel } from "./sas-verification-panel";
 import type { VerificationRequestQueue } from "./verification-request-queue";
 
@@ -87,10 +88,9 @@ export function VerificationRequests({
               "SAS finished, but Matrix did not mark the device verified. Check the cross-signing setup.";
         }
       } else {
-        const status = await crypto.getUserVerificationStatus(request.otherUserId);
-        message = status.isCrossSigningVerified()
-          ? `${request.otherUserId} was verified with SAS.`
-          : "SAS finished, but Matrix did not mark this user verified. Check the cross-signing setup.";
+        message = (await personConfirmed(client, request.otherUserId))
+          ? `You've confirmed it's really ${request.otherUserId.replace(/^@/, "").split(":")[0]}.`
+          : "The check finished, but they could not be confirmed. Please try again.";
       }
     } catch {
       // Keep the cautious message if status cannot be read.
@@ -104,12 +104,12 @@ export function VerificationRequests({
     <div className="overlay verification-overlay" onClick={() => close(current)}>
       <div
         role="dialog"
-        aria-label="Incoming SAS verification"
+        aria-label="Emoji check"
         onClick={(event) => event.stopPropagation()}
       >
         {completed ? (
           <>
-            <h2>Verification finished</h2>
+            <h2>All done</h2>
             <p>{completed}</p>
             <button type="button" className="primary" onClick={() => close(current)}>
               Close
