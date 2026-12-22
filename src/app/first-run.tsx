@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, KeyRound } from "lucide-react";
 import type { MatrixClient } from "matrix-js-sdk";
+import { isAndroid, isAppleMobile } from "./installed";
 import { passwordAuth } from "./device-revocation";
 import { readFreshStatus } from "./recovery-status";
 import {
@@ -30,7 +31,7 @@ export function FirstRun({
 }) {
   const [step, setStep] = useState<Step>("");
   const [key, setKey] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<"" | "shared" | "copied">("");
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -51,7 +52,7 @@ export function FirstRun({
 
   async function setup(secret: string) {
     setError("");
-    setSaved(false);
+    setSaved("");
     try {
       await setupRecovery(crypto, {
         confirmKey: (encoded) =>
@@ -81,12 +82,18 @@ export function FirstRun({
 
   async function save() {
     try {
-      if (navigator.share && matchMedia("(pointer: coarse)").matches)
-        await navigator.share({ title: "My COVE key", text: `My COVE key: ${key}` });
-      else await navigator.clipboard.writeText(key);
-      setSaved(true);
+      await navigator.share({ title: "My COVE key", text: `My COVE key: ${key}` });
+      setSaved("shared");
     } catch {
-      // The person closed the share sheet, so nothing was saved.
+      // The person closed the share menu, so nothing was saved.
+    }
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(`My COVE key: ${key}`);
+      setSaved("copied");
+    } catch {
+      setError("Couldn't copy it. Press and hold the key to select it instead.");
     }
   }
 
@@ -105,6 +112,9 @@ export function FirstRun({
   }
 
   if (!step) return null;
+  // A phone's share menu can put the key straight into a notes app.
+  const notes = isAppleMobile() ? "Notes" : isAndroid() ? "Keep or your notes app" : "";
+  const canShare = !!notes && !!navigator.share;
   return (
     <div className="login first-run" role="dialog" aria-label="Finish setting up COVE">
       <form onSubmit={(e) => e.preventDefault()}>
@@ -121,11 +131,36 @@ export function FirstRun({
         {step === "key" && (
           <>
             <h2>Save your spare key</h2>
-            <p>Keep it somewhere safe, like your Passwords or Notes app. COVE can&apos;t show it again.</p>
+            <p>
+              {canShare ? (
+                <>
+                  Tap <b>Save my key</b>, then choose <b>{notes}</b>.
+                </>
+              ) : (
+                <>
+                  Tap <b>Copy my key</b>, then paste it into your password manager or a note.
+                </>
+              )}{" "}
+              COVE can&apos;t show it again.
+            </p>
             <p className="spare-key">{key}</p>
-            <button type="button" className="primary" onClick={() => void save()}>
-              {saved ? "Saved. Save it again" : "Save my key"}
+            {canShare && (
+              <button type="button" className="primary" onClick={() => void save()}>
+                Save my key
+              </button>
+            )}
+            <button
+              type="button"
+              className={canShare ? "option" : "primary"}
+              onClick={() => void copy()}
+            >
+              {canShare ? "Copy it instead" : "Copy my key"}
             </button>
+            {saved === "copied" && (
+              <p role="status">
+                <b>Copied, but not saved yet.</b> Paste it somewhere safe now, then come back here.
+              </p>
+            )}
             <button
               type="button"
               className="primary"
