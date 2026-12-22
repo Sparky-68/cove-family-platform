@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, chownSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 
-const { WEB_HOST, MATRIX_HOST, DATA_DIR = "/data", EDGE_TEMPLATE = "/app/deploy/edge.conf" } = process.env;
+const { WEB_HOST, MATRIX_HOST, DATA_DIR = "/data", EDGE_TEMPLATE = "/app/deploy/edge.conf", BACKUP_SCRIPT = "/app/deploy/umbrel-backup.sh" } = process.env;
 const HOST = /^[a-z0-9][a-z0-9.-]+\.[a-z]+$/;
 if (!HOST.test(WEB_HOST ?? "") || !HOST.test(MATRIX_HOST ?? "") || WEB_HOST === MATRIX_HOST)
   throw new Error("WEB_HOST and MATRIX_HOST must be two different lowercase host names");
@@ -50,6 +50,8 @@ file(`${pg}/invites.sql`, `CREATE TABLE IF NOT EXISTS invites (
 );
 GRANT SELECT, INSERT, UPDATE, DELETE ON invites TO health;
 `, 70, 0o400);
+// The backup container uses the stock postgres image, so hand it the script.
+file(`${dir("backup", 0, 0o700)}/umbrel-backup.sh`, readFileSync(BACKUP_SCRIPT, "utf8"), 0, 0o500);
 const pgInit = dir("pg-init", 70, 0o500);
 file(`${pgInit}/01-cove.sql`, `CREATE ROLE homeserver LOGIN PASSWORD '${s.synapse}';
 CREATE DATABASE synapse OWNER homeserver ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0;

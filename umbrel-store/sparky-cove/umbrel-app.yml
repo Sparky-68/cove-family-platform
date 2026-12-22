@@ -2,13 +2,15 @@ manifestVersion: 1
 id: sparky-cove
 category: social
 name: COVE
-version: "0.3.2"
+version: "0.4.0"
 tagline: Private family chat
 description: >-
   Self-hosted family messaging on Matrix. Prototype: use test accounts only.
 developer: Sparky-68
 website: https://cove.familychat.uk
 dependencies: []
+permissions:
+  - STORAGE_DOWNLOADS
 repo: https://github.com/Sparky-68/cove-family-platform
 support: https://github.com/Sparky-68/cove-family-platform
 port: 8760

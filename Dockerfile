@@ -11,6 +11,6 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
-COPY --chown=node:node deploy/edge.conf deploy/umbrel-init.mjs ./deploy/
+COPY --chown=node:node deploy/edge.conf deploy/umbrel-init.mjs deploy/umbrel-backup.sh ./deploy/
 USER node
 CMD ["node", "server.js"]
