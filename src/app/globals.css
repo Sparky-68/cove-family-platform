@@ -1,6 +1,9 @@
 @import "tailwindcss";
 :root {
   --blue: #2476ed;
+  --deep: #1767dc;
+  --pale: #ebf3ff;
+  --picked: #e8f2ff;
   --ink: #18273d;
   --gray: #718097;
   --line: #e6ebf2;
@@ -121,7 +124,7 @@ h3 {
   border-radius: 50%;
   height: 37px;
   width: 37px;
-  background: #ebf3ff;
+  background: var(--pale);
   color: var(--blue);
 }
 .field {
@@ -183,7 +186,7 @@ nav button.active,
   background: #f6f9fc;
 }
 .row.selected {
-  background: #e8f2ff;
+  background: var(--picked);
 }
 .avatar {
   height: 50px;
@@ -530,7 +533,7 @@ footer form {
 }
 .send:hover,
 .primary:hover {
-  background: #1767dc;
+  background: var(--deep);
   color: white;
 }
 .send {
@@ -538,7 +541,7 @@ footer form {
 }
 .attach:hover,
 .new:hover {
-  background: #daeaff;
+  background: var(--picked);
 }
 .emoji {
   position: absolute;
@@ -856,7 +859,7 @@ footer form {
   padding: 10px 12px;
 }
 .install {
-  background: #ebf3ff;
+  background: var(--pale);
   border-radius: 14px;
   padding: 14px 16px;
   margin-bottom: 18px;
@@ -888,7 +891,7 @@ footer form {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  background: #ebf3ff;
+  background: var(--pale);
   color: var(--blue);
   border-radius: 14px;
   padding: 13px 15px;
@@ -907,7 +910,7 @@ footer form {
   margin-top: 12px;
 }
 .family button {
-  background: #ebf3ff;
+  background: var(--pale);
   color: var(--blue);
   border-radius: 12px;
   padding: 11px 6px;
@@ -1097,4 +1100,106 @@ footer form {
 }
 .league .me {
   color: var(--blue);
+}
+.looks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+  border-top: 1px solid var(--line);
+  padding: 15px 0;
+  font-weight: 550;
+}
+.looks > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--ink);
+}
+.looks button {
+  flex-direction: column;
+  gap: 6px;
+}
+.looks i {
+  width: 100%;
+  height: 92px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.looks [aria-pressed="true"] i {
+  box-shadow: 0 0 0 3px var(--blue);
+}
+.looks span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+}
+.looks .seaside {
+  background: #f3f8fd url(/shore.svg) center / 215px auto;
+}
+.looks .christmas {
+  background:
+    url(/christmas.svg) 52% bottom / 340px auto no-repeat,
+    linear-gradient(#101f45, #3d5a93);
+}
+
+/* Christmas: a snowy evening behind the chats, evergreen instead of blue. */
+[data-look="christmas"] {
+  --blue: #1b7a4b;
+  --deep: #14633c;
+  --pale: #e8f5ed;
+  --picked: #dcf0e4;
+}
+[data-look="christmas"] :is(.conversation, .login) {
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    url(/christmas.svg) 52% bottom / max(100%, 940px) auto no-repeat,
+    radial-gradient(circle at 84% 17%, #fdf4d3 0 25px, #fdf4d340 26px, #fdf4d300 95px),
+    url(/stars.svg) 0 0 / 420px auto,
+    linear-gradient(#0f1d42, #2b4680 62%, #5d79ae);
+}
+/* Lifted clear of the message box, with snow carrying on underneath. */
+[data-look="christmas"] .conversation {
+  background-position:
+    52% calc(100% - 76px),
+    0 0,
+    0 0,
+    0 0;
+}
+[data-look="christmas"] .conversation::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 77px;
+  z-index: -1;
+  background: white;
+}
+[data-look="christmas"] :is(.conversation, .login)::before {
+  content: "";
+  position: absolute;
+  inset: -400px 0 0;
+  z-index: -1;
+  background: url(/snow.svg);
+  pointer-events: none;
+  animation: snowfall 26s linear infinite;
+}
+@keyframes snowfall {
+  to {
+    transform: translateY(400px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-look="christmas"] :is(.conversation, .login)::before {
+    animation: none;
+  }
+}
+[data-look="christmas"] .mine article {
+  background: linear-gradient(115deg, #218a56, #17693f);
+}
+[data-look="christmas"] .primary {
+  background: #c22f3d;
+}
+[data-look="christmas"] .thread .empty,
+[data-look="christmas"] .welcome {
+  color: white;
 }

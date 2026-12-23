@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/manrope";
 import "./globals.css";
+import { ShowLook } from "./look";
 export const metadata: Metadata = {
   title: "COVE · Family messages",
   description: "A private space for your family.",
@@ -17,7 +18,10 @@ export const viewport: Viewport = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <ShowLook />
+        {children}
+      </body>
     </html>
   );
 }

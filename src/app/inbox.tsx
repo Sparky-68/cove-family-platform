@@ -23,6 +23,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { EmojiCheck } from "./devices";
+import { LookPicker } from "./look";
 import { MyDevices } from "./my-devices";
 import { Family } from "./family/family";
 import { PhotoView } from "./photo-view";
@@ -985,6 +986,7 @@ export default function Inbox({
                   <button className="option" onClick={() => enlarge(!large)}>
                     Larger messages {large && <Check />}
                   </button>
+                  <LookPicker />
                   <button className="option" onClick={() => show("Privacy")}>
                     Privacy & devices
                     <ChevronRight />
