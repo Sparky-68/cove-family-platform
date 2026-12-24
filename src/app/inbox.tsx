@@ -56,11 +56,7 @@ import { AuthenticityBadge } from "./authenticity";
 function Brand() {
   return (
     <div className="brand">
-      <svg width="42" height="42" viewBox="0 0 44 44" fill="none">
-        <circle cx="22" cy="22" r="21" fill="#2478ef" />
-        <path d="M3 23C15 4 25 31 41 14C30 39 16 13 3 23Z" fill="white" />
-        <path d="M6 29C16 19 24 36 37 25C26 41 17 26 6 29Z" fill="#a3e4ff" />
-      </svg>
+      <img src="/logo.svg" alt="" />
       COVE
     </div>
   );

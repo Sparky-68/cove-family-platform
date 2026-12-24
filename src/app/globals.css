@@ -97,9 +97,9 @@ time,
   gap: 11px;
   color: #153354;
 }
-.brand svg {
-  width: 39px;
-  height: 39px;
+.brand img {
+  width: 46px;
+  height: 46px;
 }
 .heading {
   justify-content: space-between;
