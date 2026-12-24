@@ -546,7 +546,7 @@ export default function Inbox({
               device={session.device}
               user={session.user}
               people={chats.flatMap((c) => c.people)}
-              chats={chats.filter((c) => !c.invite && c.people.length > 1)}
+              chats={chats.filter((c) => !c.invite && !c.deleted && c.people.length > 1)}
               sayHome={(id) => send(session.client, id, "🏠 I'm home!")}
             />
           )}
