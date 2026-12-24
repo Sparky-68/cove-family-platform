@@ -77,6 +77,18 @@ export function openPhoto(photo: Photo, device: string): Promise<string> {
   return url;
 }
 
+/** Drop a deleted photo from this phone's memory. */
+export function forgetPhoto(photo: Photo) {
+  void opened.get(photo.url)?.then(
+    (url) => {
+      URL.revokeObjectURL(url);
+      blobs.delete(url);
+    },
+    () => {},
+  );
+  opened.delete(photo.url);
+}
+
 /** iPhones save through the share menu; everything else downloads. */
 export async function savePhoto(url: string) {
   const blob = blobs.get(url);

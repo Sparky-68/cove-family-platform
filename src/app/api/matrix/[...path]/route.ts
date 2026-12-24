@@ -15,7 +15,7 @@ async function proxy(req: NextRequest) {
   // that is not exactly m.room.encrypted or native verification traffic.
   if (!isPermittedRoomSend(path, req.method, body)) return error();
   if (
-    !/^\/_matrix\/client\/(versions$|(?:v3|r0|v1|unstable)\/(?:sync|rooms|keys|sendToDevice|user|devices|pushrules|account|createRoom|join|profile|room_keys|rtc|voip|capabilities|presence|org\.matrix\.[\w.]+)(?:\/|$))/.test(
+    !/^\/_matrix\/client\/(versions$|(?:v3|r0|v1|unstable)\/(?:sync|rooms|keys|sendToDevice|user|user_directory|devices|pushrules|account|createRoom|join|profile|room_keys|rtc|voip|capabilities|presence|org\.matrix\.[\w.]+)(?:\/|$))/.test(
       path,
     ) ||
     req.nextUrl.searchParams.has("access_token")

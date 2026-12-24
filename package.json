@@ -19,6 +19,7 @@
     "test:recovery": "node --test tests/recovery.test.mjs",
     "test:device-revocation": "node --experimental-strip-types --test tests/device-revocation.test.mjs",
     "test:device-repair": "node --experimental-strip-types --test tests/device-repair.test.mjs",
+    "test:deletions": "node --test tests/deletions.test.mjs",
     "test:answered-requests": "node --experimental-strip-types --test tests/answered-requests.test.mjs",
     "test:invites": "node --experimental-strip-types --test tests/invites.test.mjs",
     "test:family": "node --experimental-strip-types --test tests/family.test.mjs",

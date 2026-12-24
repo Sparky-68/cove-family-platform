@@ -21,11 +21,14 @@ import {
   Download,
   Heart,
   MessageCircle,
+  Trash2,
 } from "lucide-react";
+import { deleteChat, deleteForEveryone, deleteForMe } from "./deletions";
 import { EmojiCheck } from "./devices";
 import { LookPicker } from "./look";
 import { MyDevices } from "./my-devices";
 import { Family } from "./family/family";
+import { PersonPicker } from "./person-picker";
 import { PhotoView } from "./photo-view";
 import { savePhoto, sendPhoto } from "./photos";
 import { InstallHint } from "./install-hint";
@@ -140,12 +143,13 @@ export default function Inbox({
     [people, choose] = useState<string[]>([]),
     [large, enlarge] = useState(false),
     [reaction, react] = useState(""),
+    [doomed, doom] = useState<Message>(),
     // The installed app reopens signed in; "waiting" hides the password form.
     [reopening, reopen] = useState<"" | "waiting" | "failed">(live ? "waiting" : "");
   const scroll = useRef<HTMLDivElement>(null),
     file = useRef<HTMLInputElement>(null),
     input = useRef<HTMLInputElement>(null);
-  const chat = chats.find((c) => c.id === id) ?? (!id ? chats[0] : undefined),
+  const chat = chats.find((c) => c.id === id) ?? (!id ? chats.find((c) => !c.deleted) : undefined),
     key = chat?.id || "",
     draft = drafts[key] || "";
   // Until the first sync lands the list is empty only because it hasn't loaded,
@@ -158,6 +162,8 @@ export default function Inbox({
   const setDraft = (v: string) => write((d) => ({ ...d, [key]: v }));
   const visible = chats.filter(
     (c) =>
+      // A deleted chat stays away until someone writes, or it's opened again.
+      (!c.deleted || c.id === id) &&
       (filter === "All" || (filter === "Unread" ? c.unread : c.group)) &&
       (c.name + " " + c.people.join(" "))
         .toLowerCase()
@@ -169,6 +175,7 @@ export default function Inbox({
     pick(false);
     react("");
     notify("");
+    choose([]);
   };
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
@@ -374,16 +381,47 @@ export default function Inbox({
       wait(false);
     }
   }
+  async function removeMessage(m: Message) {
+    if (busy) return;
+    wait(true);
+    notify("");
+    try {
+      if (!session) mutate((ms) => ms.filter((x) => x.id !== m.id));
+      else if (m.from === "You") await deleteForEveryone(session.client, key, m.id, m.photo);
+      else await deleteForMe(session.client, key, m.id, m.photo);
+      close();
+    } catch {
+      notify("That didn't work, so nothing was deleted. Check your signal and try again.");
+    } finally {
+      wait(false);
+    }
+  }
+  async function removeChat() {
+    if (busy) return;
+    wait(true);
+    notify("");
+    try {
+      if (session) await deleteChat(session.client, key);
+      else setChats((cs) => cs.filter((c) => c.id !== key));
+      setDraft("");
+      select("");
+      open(false);
+      close();
+    } catch {
+      notify("That didn't work, so nothing was deleted. Check your signal and try again.");
+    } finally {
+      wait(false);
+    }
+  }
   async function start(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget),
-      name = String(data.get("name")).trim();
+      name = String(data.get("name") ?? "").trim();
     wait(true);
     try {
       if (session) {
-        const users = String(data.get("users"))
-          .split(",")
-          .map((x) => x.trim());
+        if (!people.length) return;
+        const users = people.map((p) => p.slice(1).split(":")[0]);
         select(await create(session.client, name, users));
         open(true);
         close();
@@ -411,7 +449,7 @@ export default function Inbox({
       tab("All");
       search("");
     } catch {
-      notify("Unable to create chat. Check family usernames.");
+      notify("Couldn't start the chat. Try again in a moment.");
     } finally {
       wait(false);
     }
@@ -563,7 +601,7 @@ export default function Inbox({
                 ? loadingText
                 : filter === "Unread"
                 ? "All caught up"
-                : !chats.length
+                : chats.every((c) => c.deleted)
                   ? "Start a family conversation"
                   : "No conversations found"}
             </p>
@@ -678,6 +716,12 @@ export default function Inbox({
                         >
                           {!mine && <Avatar name={m.from} />}
                           <article
+                            onClick={(e) => {
+                              // Not when they were selecting words to copy.
+                              if (!live || String(getSelection())) return;
+                              e.stopPropagation();
+                              react(reaction === m.id ? "" : m.id);
+                            }}
                             onDoubleClick={() =>
                               !live &&
                               mutate((ms) =>
@@ -746,6 +790,19 @@ export default function Inbox({
                                 ❤️
                               </button>
                             )}
+                            {live && (
+                              <button
+                                aria-label="Delete message"
+                                className={"bin" + (reaction === m.id ? " shown" : "")}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  doom(m);
+                                  show("Delete message");
+                                }}
+                              >
+                                <Trash2 size={17} />
+                              </button>
+                            )}
                             {!live && (
                               <button
                                 aria-label="React"
@@ -758,7 +815,7 @@ export default function Inbox({
                                 <Smile size={17} />
                               </button>
                             )}
-                            {reaction === m.id && (
+                            {!live && reaction === m.id && (
                               <button
                                 className="heart"
                                 onClick={() =>
@@ -963,6 +1020,48 @@ export default function Inbox({
                   <button className="option" onClick={() => show("Privacy")}>
                     <ShieldCheck /> Privacy <ChevronRight />
                   </button>
+                  {!chat.invite && (
+                    <button className="option danger" onClick={() => show("Delete chat")}>
+                      <Trash2 size={20} /> Delete chat
+                    </button>
+                  )}
+                </>
+              )}
+              {panel === "Delete message" && doomed && (
+                <>
+                  <blockquote>{doomed.photo || doomed.pic ? "Photo" : doomed.text}</blockquote>
+                  <p>
+                    {doomed.from === "You"
+                      ? "This takes it out of the chat for everyone, and can't be undone. Someone may already have seen or saved it."
+                      : "This takes it off your COVE only, and can't be undone. Everyone else in the chat still has it."}
+                  </p>
+                  <button
+                    className="primary destroy"
+                    disabled={busy}
+                    onClick={() => void removeMessage(doomed)}
+                  >
+                    {busy ? "Deleting…" : doomed.from === "You" ? "Delete for everyone" : "Delete for me"}
+                  </button>
+                </>
+              )}
+              {panel === "Delete chat" && chat && (
+                <>
+                  <h3>{chat.name}</h3>
+                  <p>
+                    This clears the whole chat from your COVE, on every phone and computer you use.
+                    It can&apos;t be undone.
+                  </p>
+                  <p>
+                    Everyone else keeps their copy. If someone writes in it again, it comes back with
+                    only the new messages.
+                  </p>
+                  <button
+                    className="primary destroy"
+                    disabled={busy}
+                    onClick={() => void removeChat()}
+                  >
+                    {busy ? "Deleting…" : "Delete chat"}
+                  </button>
                 </>
               )}
               {panel === "Privacy" && (
@@ -1002,11 +1101,12 @@ export default function Inbox({
               )}
               {panel === "New message" && (
                 <form onSubmit={start}>
-                  {live ? (
-                    <input
-                      name="users"
-                      required
-                      placeholder="Family usernames, comma separated"
+                  {session ? (
+                    <PersonPicker
+                      client={session.client}
+                      known={chats.flatMap((c) => c.people)}
+                      chosen={people}
+                      choose={choose}
                     />
                   ) : (
                     Object.keys(portraits)
@@ -1030,7 +1130,7 @@ export default function Inbox({
                         </button>
                       ))
                   )}
-                  {(live || people.length > 1) && (
+                  {people.length > 1 && (
                     <input
                       name="name"
                       placeholder="Group name (optional)"
@@ -1038,7 +1138,7 @@ export default function Inbox({
                     />
                   )}
                   <button
-                    disabled={busy || (!live && !people.length)}
+                    disabled={busy || !people.length}
                     className="primary"
                   >
                     Start chat

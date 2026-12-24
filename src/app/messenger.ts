@@ -7,6 +7,7 @@ import {
   type AuthenticityState,
 } from "./authenticity";
 import { normalizeUsername } from "./api/invites/protocol";
+import { hiddenIn, isHidden } from "./deletions";
 import { restoreDeviceKeys } from "./device-repair";
 import { applyDeviceKeySharingPolicy } from "./device-policy";
 import { deviceName, isInstalled } from "./installed";
@@ -34,6 +35,8 @@ export type Chat = {
   avatar?: string;
   invite?: boolean;
   group?: boolean;
+  /** Deleted by this person, and nobody has written in it since. */
+  deleted?: boolean;
 };
 export const time = (date = new Date()) =>
   date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -191,8 +194,10 @@ async function connect(
         )
           continue;
         const messages: Message[] = [];
+        const hidden = hiddenIn(room);
         for (const e of room.getLiveTimeline().getEvents()) {
-          if (!e.isEncrypted() || !e.getId() || e.status) continue;
+          if (!e.isEncrypted() || !e.getId() || e.status || e.isRedacted()) continue;
+          if (isHidden(hidden, e.getId()!, e.getTs())) continue;
           const date = new Date(e.getTs());
           const photo =
             e.getType() === "m.room.message" ? photoFrom(e.getContent()) : null;
@@ -232,6 +237,7 @@ async function connect(
           unread: room.getUnreadNotificationCount(),
           messages,
           invite,
+          deleted: !invite && hidden.before > 0 && !messages.length,
         });
       }
       update(chats);

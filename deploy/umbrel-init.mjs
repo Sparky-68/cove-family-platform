@@ -140,6 +140,8 @@ url_preview_enabled: false
 # the web server can register pushers; the edge blocks everyone else.
 ip_range_whitelist: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']
 encryption_enabled_by_default_for_room_type: all
+# Everyone here is family, so anyone signed in can find anyone else by name.
+user_directory: {enabled: true, search_all_users: true}
 password_config:
   enabled: true
   policy:

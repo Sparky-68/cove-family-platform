@@ -1203,3 +1203,60 @@ footer form {
 [data-look="christmas"] .welcome {
   color: white;
 }
+.bin {
+  position: absolute;
+  top: -15px;
+  right: -9px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: white;
+  color: #c53030;
+  box-shadow: 0 1px 5px #1c365344;
+  opacity: 0;
+  pointer-events: none;
+}
+.mine .bin {
+  right: auto;
+  left: -9px;
+}
+.bin.shown,
+.bin:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: hover) {
+  article:hover .bin {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+.option.danger,
+.option.danger > svg:last-child {
+  margin-left: 0;
+  color: #c53030;
+}
+.primary.destroy {
+  background: #c53030;
+}
+.overlay blockquote {
+  background: #f4f7fb;
+  border-radius: 12px;
+  padding: 12px 14px;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.overlay .pickName {
+  height: 48px;
+  margin-bottom: 6px;
+}
+.overlay .pickName input {
+  background: none;
+  padding: 0;
+  margin: 0;
+}
+.person small {
+  color: var(--gray);
+  font-weight: 400;
+}
