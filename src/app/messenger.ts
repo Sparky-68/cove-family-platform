@@ -11,6 +11,7 @@ import { hiddenIn, isHidden } from "./deletions";
 import { restoreDeviceKeys } from "./device-repair";
 import { applyDeviceKeySharingPolicy } from "./device-policy";
 import { deviceName, isInstalled } from "./installed";
+import { placeFrom, type Place } from "./location";
 import { photoFrom, type Photo } from "./photo-crypto";
 import { makeSecretStorageCallbacks, recoveryKeySlot } from "./recovery";
 import { VerificationRequestQueue } from "./verification-request-queue";
@@ -21,6 +22,7 @@ export type Message = {
   time: string;
   pic?: string;
   photo?: Photo;
+  place?: Place;
   heart?: boolean;
   day?: string;
   /** Receive-side authenticity state; absent until enrichment resolves. */
@@ -201,7 +203,9 @@ async function connect(
           const date = new Date(e.getTs());
           const photo =
             e.getType() === "m.room.message" ? photoFrom(e.getContent()) : null;
-          const text = photo
+          const place =
+            e.getType() === "m.room.message" ? placeFrom(e.getContent()) : null;
+          const text = photo || place
             ? ""
             : e.isDecryptionFailure() || e.getType() === "m.room.encrypted"
               ? // The sender's app holds keys back from a device that isn't set up,
@@ -220,6 +224,7 @@ async function connect(
               id: e.getId()!,
               text,
               photo: photo ?? undefined,
+              place: place ?? undefined,
               from: e.getSender() === user_id ? "You" : e.getSender()!,
               time: time(date),
               day:

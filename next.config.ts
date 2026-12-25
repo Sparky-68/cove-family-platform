@@ -12,7 +12,7 @@ const config: NextConfig = {
           "X-Frame-Options": "DENY",
           "X-Content-Type-Options": "nosniff",
           "Referrer-Policy": "no-referrer",
-          "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+          "Permissions-Policy": "camera=(), microphone=(), geolocation=(self)",
           // Content-Security-Policy is generated per request in src/proxy.ts
           // (nonce-based strict CSP; see src/csp.ts) so scripts carry fresh
           // nonces. A static header here would duplicate it and conflict.

@@ -22,6 +22,7 @@ import {
   Heart,
   MessageCircle,
   Trash2,
+  MapPin,
 } from "lucide-react";
 import { deleteChat, deleteForEveryone, deleteForMe } from "./deletions";
 import { EmojiCheck } from "./devices";
@@ -31,6 +32,7 @@ import { Family } from "./family/family";
 import { PersonPicker } from "./person-picker";
 import { PhotoView } from "./photo-view";
 import { savePhoto, sendPhoto } from "./photos";
+import { PlaceView, SendLocation } from "./send-location";
 import { InstallHint } from "./install-hint";
 import { Invites } from "./invites-panel";
 import { NotificationOffer, Notifications } from "./notifications-panel";
@@ -580,10 +582,15 @@ export default function Inbox({
                           <CheckCheck size={16} />
                         ))}
                       {(last?.pic || last?.photo) && <Picture size={15} />}
+                      {last?.place && <MapPin size={15} />}
                       {c.invite
                         ? "Invitation"
                         : last?.text ||
-                          (last?.pic || last?.photo ? "Photo" : "No messages yet")}
+                          (last?.pic || last?.photo
+                            ? "Photo"
+                            : last?.place
+                              ? "Location"
+                              : "No messages yet")}
                     </span>
                     {!!c.unread && <b>{c.unread}</b>}
                   </span>
@@ -752,6 +759,7 @@ export default function Inbox({
                                 zoom={zoom}
                               />
                             )}
+                            {m.place && <PlaceView place={m.place} />}
                             {m.pic && (
                               <button
                                 className="photo"
@@ -862,6 +870,19 @@ export default function Inbox({
                 >
                   <Plus />
                 </button>
+                {session && (
+                  <button
+                    className="attach"
+                    aria-label="Send my location"
+                    disabled={busy}
+                    onClick={() => {
+                      close();
+                      show("Send my location");
+                    }}
+                  >
+                    <MapPin />
+                  </button>
+                )}
                 <input
                   hidden
                   type="file"
@@ -1023,9 +1044,19 @@ export default function Inbox({
                   )}
                 </>
               )}
+              {panel === "Send my location" && chat && session && (
+                <SendLocation
+                  key={key}
+                  client={session.client}
+                  room={key}
+                  to={chat.name}
+                  group={chat.group}
+                  done={close}
+                />
+              )}
               {panel === "Delete message" && doomed && (
                 <>
-                  <blockquote>{doomed.photo || doomed.pic ? "Photo" : doomed.text}</blockquote>
+                  <blockquote>{doomed.photo || doomed.pic ? "Photo" : doomed.place ? "Location" : doomed.text}</blockquote>
                   <p>
                     {doomed.from === "You"
                       ? "This takes it out of the chat for everyone, and can't be undone. Someone may already have seen or saved it."

@@ -1046,6 +1046,30 @@ footer form {
 .photo.sealed img {
   height: 100%;
 }
+.place {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 6px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 12px;
+  background: white;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+.place > span {
+  min-width: 0;
+}
+.place > svg {
+  flex: none;
+  color: var(--blue);
+}
+.place strong,
+.place small {
+  display: block;
+  white-space: normal;
+}
 .savePhoto {
   position: absolute;
   bottom: max(24px, env(safe-area-inset-bottom));
